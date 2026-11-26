@@ -7,16 +7,10 @@ import com.ticketbooking.model.Trip;
 import java.util.List;
 
 public interface TripService {
-
-    List<TripResponse> searchTrips(TripSearchRequest searchRequest);
-
+    List<TripResponse> searchTrips(TripSearchRequest request);
     TripResponse getTripById(Long id);
-
     List<TripResponse> getAllTrips();
-
-    Trip createTrip(Trip trip);
-
-    Trip updateTrip(Long id, Trip tripDetails);
-
+    TripResponse createTrip(Trip trip);
+    TripResponse updateTrip(Long id, Trip trip);
     void deleteTrip(Long id);
 }

@@ -4,128 +4,93 @@ import com.ticketbooking.dto.request.TripSearchRequest;
 import com.ticketbooking.dto.response.TripResponse;
 import com.ticketbooking.exception.ResourceNotFoundException;
 import com.ticketbooking.model.Trip;
-import com.ticketbooking.repository.SeatRepository;
+import com.ticketbooking.model.enums.TripSeatStatus;
 import com.ticketbooking.repository.TripRepository;
+import com.ticketbooking.repository.TripSeatRepository;
 import com.ticketbooking.service.TripService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TripServiceImpl implements TripService {
 
     private final TripRepository tripRepository;
-    private final SeatRepository seatRepository;
+    private final TripSeatRepository tripSeatRepository;
 
     @Override
-    @Transactional(readOnly = true)
-    public List<TripResponse> searchTrips(TripSearchRequest searchRequest) {
-        log.info("Searching trips with criteria: {}", searchRequest);
-
-        LocalDateTime startDateTime = null;
-        LocalDateTime endDateTime = null;
-
-        if (searchRequest.getDepartureDate() != null) {
-            startDateTime = searchRequest.getDepartureDate().atStartOfDay();
-            endDateTime = searchRequest.getDepartureDate().atTime(LocalTime.MAX);
+    public List<TripResponse> searchTrips(TripSearchRequest request) {
+        LocalDateTime fromDate = null, toDate = null;
+        if (request.getDepartureDate() != null) {
+            fromDate = request.getDepartureDate().atStartOfDay();
+            toDate = request.getDepartureDate().atTime(23, 59, 59);
         }
-
-        List<Trip> trips = tripRepository.searchTrips(
-                searchRequest.getOrigin(),
-                searchRequest.getDestination(),
-                searchRequest.getTripType(),
-                startDateTime,
-                endDateTime
-        );
-
-        return trips.stream()
-                .map(this::mapToTripResponse)
+        Double min = request.getMinPrice(), max = request.getMaxPrice();
+        return tripRepository.searchTrips(
+                        request.getOrigin(), request.getDestination(),
+                        fromDate, toDate, null, request.getVehicleType())
+                .stream()
+                .filter(t -> min == null || t.getBasePrice().doubleValue() >= min)
+                .filter(t -> max == null || t.getBasePrice().doubleValue() <= max)
+                .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
-    @Transactional(readOnly = true)
     public TripResponse getTripById(Long id) {
-        Trip trip = tripRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip", "id", id));
-        return mapToTripResponse(trip);
+        return toResponse(tripRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi")));
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<TripResponse> getAllTrips() {
-        return tripRepository.findAll().stream()
-                .map(this::mapToTripResponse)
-                .collect(Collectors.toList());
+        return tripRepository.findAll().stream().map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
-    @Transactional
-    public Trip createTrip(Trip trip) {
-        // TODO: Validate route, vehicle availability, and schedule conflict logic
-        return tripRepository.save(trip);
+    public TripResponse createTrip(Trip trip) {
+        return toResponse(tripRepository.save(trip));
     }
 
     @Override
-    @Transactional
-    public Trip updateTrip(Long id, Trip tripDetails) {
-        Trip existingTrip = tripRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip", "id", id));
-
-        // TODO: Update fields according to business logic
-        existingTrip.setTripNumber(tripDetails.getTripNumber());
-        existingTrip.setTripType(tripDetails.getTripType());
-        existingTrip.setDepartureTime(tripDetails.getDepartureTime());
-        existingTrip.setArrivalTime(tripDetails.getArrivalTime());
-        existingTrip.setBasePrice(tripDetails.getBasePrice());
-        existingTrip.setStatus(tripDetails.getStatus());
-
-        return tripRepository.save(existingTrip);
-    }
-
-    @Override
-    @Transactional
-    public void deleteTrip(Long id) {
+    public TripResponse updateTrip(Long id, Trip updated) {
         Trip trip = tripRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip", "id", id));
-        // TODO: Check if trip has active bookings before deletion
-        tripRepository.delete(trip);
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi"));
+        if (updated.getDepartureTime() != null) trip.setDepartureTime(updated.getDepartureTime());
+        if (updated.getArrivalTime() != null) trip.setArrivalTime(updated.getArrivalTime());
+        if (updated.getBasePrice() != null) trip.setBasePrice(updated.getBasePrice());
+        if (updated.getStatus() != null) trip.setStatus(updated.getStatus());
+        return toResponse(tripRepository.save(trip));
     }
 
-    private TripResponse mapToTripResponse(Trip trip) {
-        int availableSeats = 0;
-        int totalSeats = 0;
+    @Override
+    public void deleteTrip(Long id) {
+        tripRepository.deleteById(id);
+    }
 
-        if (trip.getVehicle() != null) {
-            totalSeats = trip.getVehicle().getTotalSeats() != null ? trip.getVehicle().getTotalSeats() : 0;
-            availableSeats = seatRepository.findAvailableSeatsForTrip(trip.getVehicle().getId(), trip.getId()).size();
-        }
-
+    private TripResponse toResponse(Trip t) {
+        int available = tripSeatRepository.findByTripIdAndStatus(t.getId(), TripSeatStatus.AVAILABLE).size();
         return TripResponse.builder()
-                .id(trip.getId())
-                .tripNumber(trip.getTripNumber())
-                .tripType(trip.getTripType())
-                .routeId(trip.getRoute() != null ? trip.getRoute().getId() : null)
-                .origin(trip.getRoute() != null ? trip.getRoute().getOrigin() : null)
-                .destination(trip.getRoute() != null ? trip.getRoute().getDestination() : null)
-                .durationMinutes(trip.getRoute() != null ? trip.getRoute().getEstimatedDurationMinutes() : null)
-                .vehicleId(trip.getVehicle() != null ? trip.getVehicle().getId() : null)
-                .vehicleName(trip.getVehicle() != null ? trip.getVehicle().getName() : null)
-                .vehicleCode(trip.getVehicle() != null ? trip.getVehicle().getCode() : null)
-                .departureTime(trip.getDepartureTime())
-                .arrivalTime(trip.getArrivalTime())
-                .basePrice(trip.getBasePrice())
-                .status(trip.getStatus())
-                .availableSeats(availableSeats)
-                .totalSeats(totalSeats)
+                .id(t.getId())
+                .origin(t.getRoute().getOrigin())
+                .destination(t.getRoute().getDestination())
+                .durationMinutes(t.getRoute().getDurationMinutes())
+                .departureTime(t.getDepartureTime())
+                .arrivalTime(t.getArrivalTime())
+                .basePrice(t.getBasePrice())
+                .status(t.getStatus())
+                .vehicleType(t.getVehicle().getType())
+                .vehicleName(t.getVehicle().getName())
+                .vehicleCode(t.getVehicle().getCode())
+                .vehicleId(t.getVehicle().getId())
+                .routeId(t.getRoute().getId())
+                .availableSeats(available)
+                .totalSeats(t.getVehicle().getTotalSeats())
                 .build();
     }
 }

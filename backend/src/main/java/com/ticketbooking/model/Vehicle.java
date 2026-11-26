@@ -1,20 +1,14 @@
 package com.ticketbooking.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.ticketbooking.model.enums.TripType;
+import com.ticketbooking.model.enums.VehicleType;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(name = "vehicles")
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Vehicle {
 
     @Id
@@ -24,29 +18,19 @@ public class Vehicle {
     @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(unique = true, nullable = false, length = 20)
     private String code;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private TripType type;
+    @Column(nullable = false, length = 10)
+    private VehicleType type;
 
-    @Column(nullable = false)
+    @Column(name = "total_seats", nullable = false)
     private Integer totalSeats;
 
-    @Column(length = 100)
-    private String manufacturer;
+    @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    private List<Seat> seats;
 
-    @Column(length = 100)
-    private String model;
-
-    @JsonIgnore
-    @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<Seat> seats = new ArrayList<>();
-
-    @JsonIgnore
-    @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<Trip> trips = new ArrayList<>();
+    @OneToMany(mappedBy = "vehicle", fetch = FetchType.LAZY)
+    private List<Trip> trips;
 }

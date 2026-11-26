@@ -10,38 +10,33 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payments")
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
-public class Payment {
+@Table(name = "payment_transactions")
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+public class PaymentTransaction {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 64)
-    private String transactionId;
-
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "booking_id", nullable = false, unique = true)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_id", nullable = false)
     private Booking booking;
+
+    @Column(name = "idempotency_key", unique = true, nullable = false, length = 64)
+    private String idempotencyKey;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(name = "payment_method", nullable = false, length = 10)
     private PaymentMethod paymentMethod;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    @Builder.Default
-    private PaymentStatus paymentStatus = PaymentStatus.PENDING;
+    @Column(nullable = false, length = 10)
+    private PaymentStatus status = PaymentStatus.PENDING;
 
     @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime paymentDate;
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
 }

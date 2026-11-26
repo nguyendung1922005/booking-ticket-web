@@ -3,57 +3,62 @@ package com.ticketbooking.controller;
 import com.ticketbooking.dto.request.TripSearchRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.TripResponse;
-import com.ticketbooking.model.enums.TripType;
 import com.ticketbooking.service.TripService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/trips")
 @RequiredArgsConstructor
-@Tag(name = "Trips", description = "Endpoints for searching and viewing trips (Flights and Buses)")
+@Tag(name = "Trips", description = "Quản lý chuyến đi")
 public class TripController {
 
     private final TripService tripService;
 
     @GetMapping
-    @Operation(summary = "Get all trips", description = "Retrieve a list of all scheduled trips")
+    @Operation(summary = "Lấy tất cả chuyến đi")
     public ResponseEntity<ApiResponse<List<TripResponse>>> getAllTrips() {
-        List<TripResponse> trips = tripService.getAllTrips();
-        return ResponseEntity.ok(ApiResponse.success(trips));
+        return ResponseEntity.ok(ApiResponse.ok(tripService.getAllTrips()));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get trip by ID", description = "Retrieve detailed information about a specific trip")
+    @Operation(summary = "Lấy chi tiết chuyến đi theo ID")
     public ResponseEntity<ApiResponse<TripResponse>> getTripById(@PathVariable Long id) {
-        TripResponse trip = tripService.getTripById(id);
-        return ResponseEntity.ok(ApiResponse.success(trip));
+        return ResponseEntity.ok(ApiResponse.ok(tripService.getTripById(id)));
     }
 
-    @GetMapping("/search")
-    @Operation(summary = "Search trips", description = "Search for flights or buses by origin, destination, date, and vehicle type")
-    public ResponseEntity<ApiResponse<List<TripResponse>>> searchTrips(
-            @RequestParam(required = false) @Parameter(description = "Origin city or airport") String origin,
-            @RequestParam(required = false) @Parameter(description = "Destination city or airport") String destination,
-            @RequestParam(required = false) @Parameter(description = "Trip type (FLIGHT or BUS)") TripType tripType,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Parameter(description = "Departure date (YYYY-MM-DD)") LocalDate departureDate) {
+    @PostMapping("/search")
+    @Operation(summary = "Tìm kiếm chuyến đi nâng cao (≥2 tiêu chí)")
+    public ResponseEntity<ApiResponse<List<TripResponse>>> searchTrips(@RequestBody TripSearchRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.searchTrips(request)));
+    }
 
-        TripSearchRequest searchRequest = TripSearchRequest.builder()
-                .origin(origin)
-                .destination(destination)
-                .tripType(tripType)
-                .departureDate(departureDate)
-                .build();
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping
+    @Operation(summary = "[ADMIN] Tạo chuyến đi mới")
+    public ResponseEntity<ApiResponse<TripResponse>> createTrip(@RequestBody com.ticketbooking.model.Trip trip) {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.createTrip(trip)));
+    }
 
-        List<TripResponse> results = tripService.searchTrips(searchRequest);
-        return ResponseEntity.ok(ApiResponse.success(results));
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/{id}")
+    @Operation(summary = "[ADMIN] Cập nhật chuyến đi")
+    public ResponseEntity<ApiResponse<TripResponse>> updateTrip(@PathVariable Long id,
+            @RequestBody com.ticketbooking.model.Trip trip) {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.updateTrip(id, trip)));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/{id}")
+    @Operation(summary = "[ADMIN] Xóa chuyến đi")
+    public ResponseEntity<ApiResponse<Void>> deleteTrip(@PathVariable Long id) {
+        tripService.deleteTrip(id);
+        return ResponseEntity.ok(ApiResponse.ok("Đã xóa chuyến đi", null));
     }
 }

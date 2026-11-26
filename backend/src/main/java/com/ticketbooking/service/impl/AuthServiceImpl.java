@@ -10,93 +10,52 @@ import com.ticketbooking.repository.UserRepository;
 import com.ticketbooking.security.JwtTokenProvider;
 import com.ticketbooking.service.AuthService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtTokenProvider tokenProvider;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final AuthenticationManager authenticationManager;
 
     @Override
-    public AuthResponse login(LoginRequest loginRequest) {
-        log.info("Authenticating user: {}", loginRequest.getUsername());
-
-        // Authenticate credentials using Spring Security AuthenticationManager
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        loginRequest.getUsername(),
-                        loginRequest.getPassword()
-                )
-        );
-
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String jwt = tokenProvider.generateToken(authentication);
-
-        User user = userRepository.findByUsername(loginRequest.getUsername())
-                .orElseThrow(() -> new BadRequestException("User not found"));
-
+    public AuthResponse register(RegisterRequest request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new BadRequestException("Email đã được sử dụng");
+        }
+        User user = User.builder()
+                .email(request.getEmail())
+                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .fullName(request.getFullName())
+                .phone(request.getPhone())
+                .role(Role.USER)
+                .isActive(true)
+                .build();
+        userRepository.save(user);
+        String token = jwtTokenProvider.generateToken(user.getEmail());
         return AuthResponse.builder()
-                .token(jwt)
-                .type("Bearer")
-                .userId(user.getId())
-                .username(user.getUsername())
-                .email(user.getEmail())
-                .fullName(user.getFullName())
-                .role(user.getRole())
+                .token(token).email(user.getEmail())
+                .fullName(user.getFullName()).role(user.getRole().name())
                 .build();
     }
 
     @Override
-    @Transactional
-    public AuthResponse register(RegisterRequest registerRequest) {
-        log.info("Registering new user: {}", registerRequest.getUsername());
-
-        // Validate uniqueness of username and email
-        if (userRepository.existsByUsername(registerRequest.getUsername())) {
-            throw new BadRequestException("Username is already taken!");
-        }
-
-        if (userRepository.existsByEmail(registerRequest.getEmail())) {
-            throw new BadRequestException("Email is already in use!");
-        }
-
-        // TODO: Add email verification flow if required
-        Role userRole = registerRequest.getRole() != null ? registerRequest.getRole() : Role.ROLE_USER;
-
-        User user = User.builder()
-                .username(registerRequest.getUsername())
-                .password(passwordEncoder.encode(registerRequest.getPassword()))
-                .fullName(registerRequest.getFullName())
-                .email(registerRequest.getEmail())
-                .phoneNumber(registerRequest.getPhoneNumber())
-                .role(userRole)
-                .build();
-
-        User savedUser = userRepository.save(user);
-
-        // Generate token for auto-login after registration
-        String jwt = tokenProvider.generateTokenFromUsername(savedUser.getUsername());
-
+    public AuthResponse login(LoginRequest request) {
+        Authentication auth = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+        User user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new BadRequestException("Không tìm thấy người dùng"));
+        String token = jwtTokenProvider.generateToken(user.getEmail());
         return AuthResponse.builder()
-                .token(jwt)
-                .type("Bearer")
-                .userId(savedUser.getId())
-                .username(savedUser.getUsername())
-                .email(savedUser.getEmail())
-                .fullName(savedUser.getFullName())
-                .role(savedUser.getRole())
+                .token(token).email(user.getEmail())
+                .fullName(user.getFullName()).role(user.getRole().name())
                 .build();
     }
 }

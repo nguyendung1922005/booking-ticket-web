@@ -1,13 +1,9 @@
 package com.ticketbooking.service;
 
 import com.ticketbooking.dto.request.PaymentRequest;
-import com.ticketbooking.model.Payment;
+import com.ticketbooking.dto.response.PaymentTransactionResponse;
 
 public interface PaymentService {
-
-    Payment processPayment(PaymentRequest paymentRequest);
-
-    Payment getPaymentByBookingId(Long bookingId);
-
-    Payment getPaymentByTransactionId(String transactionId);
+    PaymentTransactionResponse processPayment(PaymentRequest request);
+    PaymentTransactionResponse getByIdempotencyKey(String key);
 }

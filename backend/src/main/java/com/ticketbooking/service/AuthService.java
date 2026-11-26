@@ -5,8 +5,6 @@ import com.ticketbooking.dto.request.RegisterRequest;
 import com.ticketbooking.dto.response.AuthResponse;
 
 public interface AuthService {
-
-    AuthResponse login(LoginRequest loginRequest);
-
-    AuthResponse register(RegisterRequest registerRequest);
+    AuthResponse register(RegisterRequest request);
+    AuthResponse login(LoginRequest request);
 }

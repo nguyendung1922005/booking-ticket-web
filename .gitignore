@@ -26,3 +26,7 @@ yarn-error.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local AI agent skills (keep out of GitHub)
+.agents/
+

@@ -3,65 +3,58 @@ package com.ticketbooking.controller;
 import com.ticketbooking.dto.request.BookingRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.BookingResponse;
+import com.ticketbooking.security.JwtTokenProvider;
 import com.ticketbooking.service.BookingService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/bookings")
 @RequiredArgsConstructor
-@Tag(name = "Bookings", description = "Endpoints for booking tickets and managing reservations")
-@SecurityRequirement(name = "Bearer Authentication")
+@Tag(name = "Bookings", description = "Quản lý đơn đặt vé")
 public class BookingController {
 
     private final BookingService bookingService;
+    private final JwtTokenProvider jwtTokenProvider;
 
     @PostMapping
-    @Operation(summary = "Create a booking", description = "Book seats for a specific trip with passenger details")
+    @Operation(summary = "Tạo đơn đặt vé mới")
     public ResponseEntity<ApiResponse<BookingResponse>> createBooking(
-            @Valid @RequestBody BookingRequest bookingRequest,
-            Authentication authentication) {
-        BookingResponse booking = bookingService.createBooking(bookingRequest, authentication.getName());
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Booking created successfully", booking));
+            @RequestBody BookingRequest request, HttpServletRequest httpRequest) {
+        Long userId = jwtTokenProvider.getUserIdFromRequest(httpRequest);
+        return ResponseEntity.ok(ApiResponse.ok(bookingService.createBooking(userId, request)));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get booking by ID", description = "Retrieve booking details by its database ID")
-    public ResponseEntity<ApiResponse<BookingResponse>> getBookingById(@PathVariable Long id) {
-        BookingResponse booking = bookingService.getBookingById(id);
-        return ResponseEntity.ok(ApiResponse.success(booking));
+    @Operation(summary = "Lấy chi tiết đơn đặt vé theo ID")
+    public ResponseEntity<ApiResponse<BookingResponse>> getBooking(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(bookingService.getBookingById(id)));
     }
 
-    @GetMapping("/reference/{reference}")
-    @Operation(summary = "Get booking by reference code", description = "Retrieve booking details using booking reference code")
-    public ResponseEntity<ApiResponse<BookingResponse>> getBookingByReference(@PathVariable String reference) {
-        BookingResponse booking = bookingService.getBookingByReference(reference);
-        return ResponseEntity.ok(ApiResponse.success(booking));
+    @GetMapping("/code/{code}")
+    @Operation(summary = "Tra cứu đơn đặt vé theo mã")
+    public ResponseEntity<ApiResponse<BookingResponse>> getBookingByCode(@PathVariable String code) {
+        return ResponseEntity.ok(ApiResponse.ok(bookingService.getBookingByCode(code)));
     }
 
-    @GetMapping("/my-bookings")
-    @Operation(summary = "Get my bookings", description = "Retrieve all bookings made by the currently authenticated user")
-    public ResponseEntity<ApiResponse<List<BookingResponse>>> getMyBookings(Authentication authentication) {
-        List<BookingResponse> bookings = bookingService.getBookingsByUsername(authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success(bookings));
+    @GetMapping("/my")
+    @Operation(summary = "Lấy danh sách đơn đặt vé của tôi")
+    public ResponseEntity<ApiResponse<List<BookingResponse>>> getMyBookings(HttpServletRequest httpRequest) {
+        Long userId = jwtTokenProvider.getUserIdFromRequest(httpRequest);
+        return ResponseEntity.ok(ApiResponse.ok(bookingService.getBookingsByUser(userId)));
     }
 
-    @PostMapping("/{id}/cancel")
-    @Operation(summary = "Cancel booking", description = "Cancel a reservation by booking ID")
-    public ResponseEntity<ApiResponse<BookingResponse>> cancelBooking(
-            @PathVariable Long id,
-            Authentication authentication) {
-        BookingResponse cancelledBooking = bookingService.cancelBooking(id, authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success("Booking cancelled successfully", cancelledBooking));
+    @DeleteMapping("/{id}/cancel")
+    @Operation(summary = "Hủy đơn đặt vé")
+    public ResponseEntity<ApiResponse<Void>> cancelBooking(@PathVariable Long id, HttpServletRequest httpRequest) {
+        Long userId = jwtTokenProvider.getUserIdFromRequest(httpRequest);
+        bookingService.cancelBooking(id, userId);
+        return ResponseEntity.ok(ApiResponse.ok("Đã hủy đơn đặt vé", null));
     }
 }

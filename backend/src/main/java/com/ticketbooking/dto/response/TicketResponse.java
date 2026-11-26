@@ -1,32 +1,22 @@
 package com.ticketbooking.dto.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
+import com.ticketbooking.model.enums.TicketStatus;
+import lombok.*;
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class TicketResponse {
-
     private Long id;
-    private String ticketNumber;
-    private String bookingReference;
-    private String passengerName;
-    private String passengerIdCard;
-    private Long seatId;
+    private String bookingCode;
     private String seatNumber;
-    private String seatClass;
+    private String seatType;
+    private String passengerName;
+    private String passengerPhone;
+    private String passengerIdCard;
     private BigDecimal price;
-    private String tripNumber;
+    private TicketStatus status;
     private String origin;
     private String destination;
-    private LocalDateTime departureTime;
-    private LocalDateTime arrivalTime;
-    private LocalDateTime issuedAt;
+    private String departureTime;
+    private String vehicleName;
 }

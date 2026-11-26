@@ -1,18 +1,12 @@
 package com.ticketbooking.service;
 
 import com.ticketbooking.model.User;
-
 import java.util.List;
+import java.util.Optional;
 
 public interface UserService {
-
-    User getUserByUsername(String username);
-
-    User getUserById(Long id);
-
-    User updateUserProfile(String username, User updatedUser);
-
     List<User> getAllUsers();
-
-    void deleteUser(Long id);
+    Optional<User> getUserById(Long id);
+    User updateUser(Long id, User user);
+    void toggleUserStatus(Long id);
 }

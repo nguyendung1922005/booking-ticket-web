@@ -1,66 +1,81 @@
 package com.ticketbooking.service.impl;
 
 import com.ticketbooking.dto.request.PaymentRequest;
+import com.ticketbooking.dto.response.PaymentTransactionResponse;
+import com.ticketbooking.exception.BadRequestException;
 import com.ticketbooking.exception.ResourceNotFoundException;
 import com.ticketbooking.model.Booking;
-import com.ticketbooking.model.Payment;
+import com.ticketbooking.model.PaymentTransaction;
 import com.ticketbooking.model.enums.BookingStatus;
 import com.ticketbooking.model.enums.PaymentStatus;
 import com.ticketbooking.repository.BookingRepository;
-import com.ticketbooking.repository.PaymentRepository;
+import com.ticketbooking.repository.PaymentTransactionRepository;
 import com.ticketbooking.service.PaymentService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
+import java.util.Optional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
-    private final PaymentRepository paymentRepository;
+    private final PaymentTransactionRepository paymentRepo;
     private final BookingRepository bookingRepository;
 
     @Override
     @Transactional
-    public Payment processPayment(PaymentRequest paymentRequest) {
-        log.info("Processing payment for booking: {}", paymentRequest.getBookingId());
+    public PaymentTransactionResponse processPayment(PaymentRequest request) {
+        // Idempotency: nếu đã xử lý với key này rồi thì trả về kết quả cũ
+        Optional<PaymentTransaction> existing = paymentRepo.findByIdempotencyKey(request.getIdempotencyKey());
+        if (existing.isPresent()) {
+            return toResponse(existing.get());
+        }
 
-        Booking booking = bookingRepository.findById(paymentRequest.getBookingId())
-                .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", paymentRequest.getBookingId()));
+        Booking booking = bookingRepository.findById(request.getBookingId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt vé"));
 
-        // TODO: Integrate external payment gateway callback / webhook verification
-        Payment payment = Payment.builder()
-                .transactionId("TXN-" + UUID.randomUUID().toString().substring(0, 12).toUpperCase())
+        if (booking.getStatus() == BookingStatus.PAID) {
+            throw new BadRequestException("Đơn đặt vé đã được thanh toán");
+        }
+        if (booking.getStatus() == BookingStatus.CANCELLED || booking.getStatus() == BookingStatus.EXPIRED) {
+            throw new BadRequestException("Đơn đặt vé đã bị hủy hoặc hết hạn");
+        }
+
+        // Giả lập xử lý thanh toán thành công
+        PaymentTransaction tx = PaymentTransaction.builder()
                 .booking(booking)
-                .amount(paymentRequest.getAmount())
-                .paymentMethod(paymentRequest.getPaymentMethod())
-                .paymentStatus(PaymentStatus.COMPLETED)
+                .idempotencyKey(request.getIdempotencyKey())
+                .amount(booking.getTotalAmount())
+                .paymentMethod(request.getPaymentMethod())
+                .status(PaymentStatus.SUCCESS)
                 .build();
+        paymentRepo.save(tx);
 
-        Payment savedPayment = paymentRepository.save(payment);
-
-        booking.setStatus(BookingStatus.CONFIRMED);
-        booking.setPayment(savedPayment);
+        // Cập nhật trạng thái booking
+        booking.setStatus(BookingStatus.PAID);
         bookingRepository.save(booking);
 
-        return savedPayment;
+        return toResponse(tx);
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public Payment getPaymentByBookingId(Long bookingId) {
-        return paymentRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment", "bookingId", bookingId));
+    public PaymentTransactionResponse getByIdempotencyKey(String key) {
+        return toResponse(paymentRepo.findByIdempotencyKey(key)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch")));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public Payment getPaymentByTransactionId(String transactionId) {
-        return paymentRepository.findByTransactionId(transactionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment", "transactionId", transactionId));
+    private PaymentTransactionResponse toResponse(PaymentTransaction tx) {
+        return PaymentTransactionResponse.builder()
+                .id(tx.getId())
+                .bookingId(tx.getBooking().getId())
+                .bookingCode(tx.getBooking().getBookingCode())
+                .idempotencyKey(tx.getIdempotencyKey())
+                .amount(tx.getAmount())
+                .paymentMethod(tx.getPaymentMethod())
+                .status(tx.getStatus())
+                .createdAt(tx.getCreatedAt())
+                .build();
     }
 }

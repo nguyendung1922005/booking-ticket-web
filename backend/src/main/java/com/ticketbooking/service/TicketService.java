@@ -1,20 +1,10 @@
 package com.ticketbooking.service;
 
 import com.ticketbooking.dto.response.TicketResponse;
-import com.ticketbooking.model.Ticket;
-
-import java.io.ByteArrayInputStream;
 import java.util.List;
 
 public interface TicketService {
-
+    List<TicketResponse> getTicketsByBooking(Long bookingId);
     TicketResponse getTicketById(Long id);
-
-    Ticket getTicketEntityById(Long id);
-
-    TicketResponse getTicketByNumber(String ticketNumber);
-
-    List<TicketResponse> getTicketsByBookingId(Long bookingId);
-
-    ByteArrayInputStream generateTicketPdf(Long ticketId);
+    void cancelTicket(Long id, Long userId);
 }

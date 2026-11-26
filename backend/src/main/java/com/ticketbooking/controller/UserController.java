@@ -4,35 +4,33 @@ import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.model.User;
 import com.ticketbooking.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
-@Tag(name = "Users", description = "Endpoints for user profile management")
-@SecurityRequirement(name = "Bearer Authentication")
+@Tag(name = "Users", description = "Quản lý người dùng (ADMIN)")
 public class UserController {
 
     private final UserService userService;
 
-    @GetMapping("/profile")
-    @Operation(summary = "Get current user profile", description = "Retrieve profile details of the authenticated user")
-    public ResponseEntity<ApiResponse<User>> getProfile(Authentication authentication) {
-        User user = userService.getUserByUsername(authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success(user));
+    @GetMapping
+    @Operation(summary = "Danh sách tất cả người dùng")
+    public ResponseEntity<ApiResponse<List<User>>> getAllUsers() {
+        return ResponseEntity.ok(ApiResponse.ok(userService.getAllUsers()));
     }
 
-    @PutMapping("/profile")
-    @Operation(summary = "Update user profile", description = "Update personal information of the authenticated user")
-    public ResponseEntity<ApiResponse<User>> updateProfile(
-            @RequestBody User updatedUser,
-            Authentication authentication) {
-        User user = userService.updateUserProfile(authentication.getName(), updatedUser);
-        return ResponseEntity.ok(ApiResponse.success("Profile updated successfully", user));
+    @PutMapping("/{id}/toggle-status")
+    @Operation(summary = "Kích hoạt / Khóa tài khoản người dùng")
+    public ResponseEntity<ApiResponse<Void>> toggleStatus(@PathVariable Long id) {
+        userService.toggleUserStatus(id);
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật trạng thái", null));
     }
 }

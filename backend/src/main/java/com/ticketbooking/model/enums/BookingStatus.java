@@ -1,7 +1,5 @@
 package com.ticketbooking.model.enums;
 
 public enum BookingStatus {
-    PENDING,
-    CONFIRMED,
-    CANCELLED
+    PENDING, PROCESSING, PAID, CANCELLED, EXPIRED
 }

@@ -1,46 +1,41 @@
 package com.ticketbooking.model;
 
+import com.ticketbooking.model.enums.TicketStatus;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "tickets")
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Ticket {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 50)
-    private String ticketNumber;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "booking_id", nullable = false)
     private Booking booking;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "seat_id", nullable = false)
-    private Seat seat;
+    @JoinColumn(name = "trip_seat_id", nullable = false)
+    private TripSeat tripSeat;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "passenger_name", nullable = false, length = 100)
     private String passengerName;
 
-    @Column(length = 50)
+    @Column(name = "passenger_phone", length = 15)
+    private String passengerPhone;
+
+    @Column(name = "passenger_id_card", length = 20)
     private String passengerIdCard;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime issuedAt;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private TicketStatus status = TicketStatus.ACTIVE;
 }

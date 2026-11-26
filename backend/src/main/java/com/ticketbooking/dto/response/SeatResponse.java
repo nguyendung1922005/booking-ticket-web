@@ -1,21 +1,15 @@
 package com.ticketbooking.dto.response;
 
-import com.ticketbooking.model.enums.SeatStatus;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import java.math.BigDecimal;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
+@Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class SeatResponse {
-
     private Long id;
-    private String seatNumber;
-    private String seatClass;
-    private SeatStatus status;
     private Long vehicleId;
-    private boolean isAvailable;
+    private String seatNumber;
+    private String seatType;
+    private Integer rowIndex;
+    private Integer colIndex;
+    private BigDecimal extraPrice;
 }

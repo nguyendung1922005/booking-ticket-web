@@ -6,16 +6,9 @@ import com.ticketbooking.dto.response.BookingResponse;
 import java.util.List;
 
 public interface BookingService {
-
-    BookingResponse createBooking(BookingRequest bookingRequest, String currentUsername);
-
+    BookingResponse createBooking(Long userId, BookingRequest request);
     BookingResponse getBookingById(Long id);
-
-    BookingResponse getBookingByReference(String reference);
-
-    List<BookingResponse> getBookingsByUsername(String username);
-
-    BookingResponse cancelBooking(Long id, String currentUsername);
-
-    List<BookingResponse> getAllBookings();
+    BookingResponse getBookingByCode(String code);
+    List<BookingResponse> getBookingsByUser(Long userId);
+    void cancelBooking(Long id, Long userId);
 }
