@@ -13,19 +13,20 @@ public class Vehicle {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "vehicle_id")
     private Long id;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "vehicle_name", nullable = false, length = 100)
     private String name;
 
-    @Column(unique = true, nullable = false, length = 20)
+    @Column(name = "vehicle_code", unique = true, nullable = false, length = 20)
     private String code;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(name = "vehicle_type", nullable = false, length = 10)
     private VehicleType type;
 
-    @Column(name = "total_seats", nullable = false)
+    @Column(name = "vehicle_total_seats", nullable = false)
     private Integer totalSeats;
 
     @OneToMany(mappedBy = "vehicle", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

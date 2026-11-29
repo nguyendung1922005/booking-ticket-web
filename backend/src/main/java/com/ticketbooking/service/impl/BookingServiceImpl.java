@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -59,6 +60,7 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = Booking.builder()
                 .bookingCode(bookingCode).user(user).trip(trip)
                 .totalAmount(total).status(BookingStatus.PENDING)
+                .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .build();
         bookingRepository.save(booking);
 
@@ -73,7 +75,9 @@ public class BookingServiceImpl implements BookingService {
             ts.setStatus(TripSeatStatus.BOOKED);
             tripSeatRepository.save(ts);
 
+            String ticketCode = "TK" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
             Ticket ticket = Ticket.builder()
+                    .ticketCode(ticketCode)
                     .booking(booking).tripSeat(ts)
                     .passengerName(p.getPassengerName())
                     .passengerPhone(p.getPassengerPhone())
@@ -87,6 +91,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long id) {
         Booking b = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt vé"));
@@ -94,6 +99,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BookingResponse getBookingByCode(String code) {
         Booking b = bookingRepository.findByBookingCode(code)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt vé"));
@@ -101,6 +107,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<BookingResponse> getBookingsByUser(Long userId) {
         return bookingRepository.findByUserId(userId).stream()
                 .map(b -> toResponse(b, ticketRepository.findByBookingId(b.getId())))
@@ -133,6 +140,7 @@ public class BookingServiceImpl implements BookingService {
     private BookingResponse toResponse(Booking b, List<Ticket> tickets) {
         List<TicketResponse> ticketResponses = tickets.stream().map(t -> TicketResponse.builder()
                 .id(t.getId())
+                .ticketCode(t.getTicketCode())
                 .bookingCode(b.getBookingCode())
                 .seatNumber(t.getTripSeat().getSeat().getSeatNumber())
                 .seatType(t.getTripSeat().getSeat().getSeatType().name())
@@ -153,7 +161,10 @@ public class BookingServiceImpl implements BookingService {
                 .destination(b.getTrip().getRoute().getDestination())
                 .departureTime(b.getTrip().getDepartureTime())
                 .totalAmount(b.getTotalAmount()).status(b.getStatus())
-                .createdAt(b.getCreatedAt()).tickets(ticketResponses)
+                .expiresAt(b.getExpiresAt())
+                .createdAt(b.getCreatedAt())
+                .updatedAt(b.getUpdatedAt())
+                .tickets(ticketResponses)
                 .build();
     }
 }

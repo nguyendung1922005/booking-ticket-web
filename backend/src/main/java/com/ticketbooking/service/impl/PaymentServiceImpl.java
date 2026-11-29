@@ -15,7 +15,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -44,12 +46,16 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         // Giả lập xử lý thanh toán thành công
+        LocalDateTime now = LocalDateTime.now();
+        String txRef = "TX" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         PaymentTransaction tx = PaymentTransaction.builder()
                 .booking(booking)
                 .idempotencyKey(request.getIdempotencyKey())
+                .transactionRef(txRef)
                 .amount(booking.getTotalAmount())
                 .paymentMethod(request.getPaymentMethod())
                 .status(PaymentStatus.SUCCESS)
+                .paidAt(now)
                 .build();
         paymentRepo.save(tx);
 
@@ -61,6 +67,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PaymentTransactionResponse getByIdempotencyKey(String key) {
         return toResponse(paymentRepo.findByIdempotencyKey(key)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch")));
@@ -72,9 +79,11 @@ public class PaymentServiceImpl implements PaymentService {
                 .bookingId(tx.getBooking().getId())
                 .bookingCode(tx.getBooking().getBookingCode())
                 .idempotencyKey(tx.getIdempotencyKey())
+                .transactionRef(tx.getTransactionRef())
                 .amount(tx.getAmount())
                 .paymentMethod(tx.getPaymentMethod())
                 .status(tx.getStatus())
+                .paidAt(tx.getPaidAt())
                 .createdAt(tx.getCreatedAt())
                 .build();
     }

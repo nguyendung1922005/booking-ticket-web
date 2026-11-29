@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,30 +29,52 @@ public class TripSeatServiceImpl implements TripSeatService {
     private final UserRepository userRepository;
 
     @Override
+    @Transactional(readOnly = true)
     public List<TripSeatResponse> getSeatsByTrip(Long tripId) {
+        LocalDateTime now = LocalDateTime.now();
         return tripSeatRepository.findByTripId(tripId)
-                .stream().map(this::toResponse).collect(Collectors.toList());
+                .stream()
+                .sorted(Comparator
+                        .comparingInt((TripSeat ts) -> ts.getSeat().getRowIndex())
+                        .thenComparingInt(ts -> ts.getSeat().getColIndex()))
+                .map(ts -> toResponse(ts, now))
+                .collect(Collectors.toList());
     }
 
     @Override
     @Transactional
     public List<TripSeatResponse> holdSeats(Long userId, HoldSeatsRequest request) {
+        if (request == null || request.getTripSeatIds() == null || request.getTripSeatIds().isEmpty()) {
+            throw new BadRequestException("Vui lòng chọn ít nhất một ghế");
+        }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-        List<TripSeat> seats = tripSeatRepository.findAllByIds(request.getTripSeatIds());
-        LocalDateTime holdUntil = LocalDateTime.now().plusMinutes(10);
-        for (TripSeat ts : seats) {
-            TripSeat locked = tripSeatRepository.findByIdWithLock(ts.getId())
+
+        List<Long> sortedIds = request.getTripSeatIds().stream()
+                .distinct()
+                .sorted()
+                .toList();
+
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime holdUntil = now.plusMinutes(10);
+        List<TripSeat> updatedSeats = new ArrayList<>();
+
+        for (Long tripSeatId : sortedIds) {
+            TripSeat locked = tripSeatRepository.findByIdWithLock(tripSeatId)
                     .orElseThrow(() -> new ResourceNotFoundException("Ghế không tồn tại"));
-            if (locked.getStatus() != TripSeatStatus.AVAILABLE) {
-                throw new BadRequestException("Ghế " + ts.getSeat().getSeatNumber() + " không còn trống");
+            boolean isExpiredHold = locked.getStatus() == TripSeatStatus.HOLDING
+                    && locked.getLockedUntil() != null
+                    && locked.getLockedUntil().isBefore(now);
+
+            if (locked.getStatus() != TripSeatStatus.AVAILABLE && !isExpiredHold) {
+                throw new BadRequestException("Ghế " + locked.getSeat().getSeatNumber() + " không còn trống");
             }
             locked.setStatus(TripSeatStatus.HOLDING);
             locked.setLockedByUser(user);
             locked.setLockedUntil(holdUntil);
-            tripSeatRepository.save(locked);
+            updatedSeats.add(tripSeatRepository.save(locked));
         }
-        return seats.stream().map(this::toResponse).collect(Collectors.toList());
+        return updatedSeats.stream().map(ts -> toResponse(ts, now)).collect(Collectors.toList());
     }
 
     @Override
@@ -80,7 +104,15 @@ public class TripSeatServiceImpl implements TripSeatService {
         tripSeatRepository.saveAll(expired);
     }
 
-    private TripSeatResponse toResponse(TripSeat ts) {
+    private TripSeatResponse toResponse(TripSeat ts, LocalDateTime now) {
+        boolean isExpiredHold = ts.getStatus() == TripSeatStatus.HOLDING
+                && ts.getLockedUntil() != null
+                && ts.getLockedUntil().isBefore(now);
+        TripSeatStatus effectiveStatus = isExpiredHold ? TripSeatStatus.AVAILABLE : ts.getStatus();
+        String lockedEmail = (!isExpiredHold && ts.getLockedByUser() != null)
+                ? ts.getLockedByUser().getEmail()
+                : null;
+
         return TripSeatResponse.builder()
                 .id(ts.getId())
                 .seatId(ts.getSeat().getId())
@@ -90,8 +122,8 @@ public class TripSeatServiceImpl implements TripSeatService {
                 .colIndex(ts.getSeat().getColIndex())
                 .extraPrice(ts.getSeat().getExtraPrice())
                 .finalPrice(ts.getFinalPrice())
-                .status(ts.getStatus())
-                .lockedByUserEmail(ts.getLockedByUser() != null ? ts.getLockedByUser().getEmail() : null)
+                .status(effectiveStatus)
+                .lockedByUserEmail(lockedEmail)
                 .build();
     }
 }

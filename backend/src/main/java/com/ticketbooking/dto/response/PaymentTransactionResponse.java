@@ -12,8 +12,10 @@ public class PaymentTransactionResponse {
     private Long bookingId;
     private String bookingCode;
     private String idempotencyKey;
+    private String transactionRef;
     private BigDecimal amount;
     private PaymentMethod paymentMethod;
     private PaymentStatus status;
+    private LocalDateTime paidAt;
     private LocalDateTime createdAt;
 }

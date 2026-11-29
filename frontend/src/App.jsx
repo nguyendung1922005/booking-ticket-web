@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import LoginPage from './pages/LoginPage';
 import SearchPage from './pages/SearchPage';
@@ -12,6 +12,15 @@ export default function App() {
   const savedUser = localStorage.getItem('user');
   const [user, setUser] = useState(savedUser ? JSON.parse(savedUser) : null);
   const [page, setPage] = useState('search');
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setPage('login');
+    };
+    window.addEventListener('auth:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', onUnauthorized);
+  }, []);
 
   // Booking flow state
   const [selectedTrip, setSelectedTrip] = useState(null);
@@ -77,9 +86,6 @@ export default function App() {
       <main className="main-content">
         {renderPage()}
       </main>
-      <footer className="footer">
-        <p>🎫 TicketBooking — Nhóm 7: Nguyễn Tiến Dũng · Phạm Văn Khải · Phùng Mạnh Dũng</p>
-      </footer>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import com.ticketbooking.repository.TicketRepository;
 import com.ticketbooking.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -19,18 +20,21 @@ public class TicketServiceImpl implements TicketService {
     private final TicketRepository ticketRepository;
 
     @Override
+    @Transactional(readOnly = true)
     public List<TicketResponse> getTicketsByBooking(Long bookingId) {
         return ticketRepository.findByBookingId(bookingId).stream()
                 .map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
+    @Transactional(readOnly = true)
     public TicketResponse getTicketById(Long id) {
         return toResponse(ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé")));
     }
 
     @Override
+    @Transactional
     public void cancelTicket(Long id, Long userId) {
         Ticket t = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé"));
@@ -41,6 +45,7 @@ public class TicketServiceImpl implements TicketService {
     private TicketResponse toResponse(Ticket t) {
         return TicketResponse.builder()
                 .id(t.getId())
+                .ticketCode(t.getTicketCode())
                 .bookingCode(t.getBooking().getBookingCode())
                 .seatNumber(t.getTripSeat().getSeat().getSeatNumber())
                 .seatType(t.getTripSeat().getSeat().getSeatType().name())

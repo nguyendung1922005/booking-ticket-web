@@ -46,7 +46,9 @@ public class SecurityConfig {
                         // Public endpoints
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/trips/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/trips/search", "/api/trips/search/paged").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/seats/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/trip-seats/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/tickets/**").permitAll()
                         
                         // Swagger & OpenAPI

@@ -15,27 +15,29 @@ public class Trip {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "trip_id")
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "route_id", nullable = false)
+    @JoinColumn(name = "trip_route_id", nullable = false)
     private Route route;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "vehicle_id", nullable = false)
+    @JoinColumn(name = "trip_vehicle_id", nullable = false)
     private Vehicle vehicle;
 
-    @Column(name = "departure_time", nullable = false)
+    @Column(name = "trip_departure_time", nullable = false)
     private LocalDateTime departureTime;
 
-    @Column(name = "arrival_time", nullable = false)
+    @Column(name = "trip_arrival_time", nullable = false)
     private LocalDateTime arrivalTime;
 
-    @Column(name = "base_price", nullable = false, precision = 12, scale = 2)
+    @Column(name = "trip_base_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal basePrice;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 15)
+    @Column(name = "trip_status", nullable = false, length = 15)
     private TripStatus status = TripStatus.SCHEDULED;
 
     @OneToMany(mappedBy = "trip", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

@@ -17,7 +17,7 @@ export default function SeatMapPage({ trip, onSeatsSelected, onBack }) {
   }, [trip.id]);
 
   const toggleSeat = (seat) => {
-    if (seat.status === 'BOOKED') return;
+    if (seat.status !== 'AVAILABLE') return;
     setSelected(prev =>
       prev.find(s => s.id === seat.id)
         ? prev.filter(s => s.id !== seat.id)

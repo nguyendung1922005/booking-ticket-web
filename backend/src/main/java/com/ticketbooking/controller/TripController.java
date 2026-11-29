@@ -3,6 +3,8 @@ package com.ticketbooking.controller;
 import com.ticketbooking.dto.request.TripSearchRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.TripResponse;
+import com.ticketbooking.dto.response.TripSearchOptionsResponse;
+import com.ticketbooking.dto.response.TripSearchPageResponse;
 import com.ticketbooking.service.TripService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -16,7 +18,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/trips")
 @RequiredArgsConstructor
-@Tag(name = "Trips", description = "Quản lý chuyến đi")
+@Tag(name = "Trips", description = "Quản lý chuyến đi & Tìm kiếm nâng cao")
 public class TripController {
 
     private final TripService tripService;
@@ -33,10 +35,38 @@ public class TripController {
         return ResponseEntity.ok(ApiResponse.ok(tripService.getTripById(id)));
     }
 
+    @GetMapping("/search-options")
+    @Operation(summary = "Lấy dữ liệu gợi ý cho bộ lọc tìm kiếm nâng cao (điểm đi/đến, tuyến phổ biến, phương tiện, khoảng giá)")
+    public ResponseEntity<ApiResponse<TripSearchOptionsResponse>> getSearchOptions() {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.getSearchOptions()));
+    }
+
     @PostMapping("/search")
-    @Operation(summary = "Tìm kiếm chuyến đi nâng cao (≥2 tiêu chí)")
-    public ResponseEntity<ApiResponse<List<TripResponse>>> searchTrips(@RequestBody TripSearchRequest request) {
+    @Operation(summary = "Tìm kiếm chuyến đi nâng cao (POST JSON)")
+    public ResponseEntity<ApiResponse<List<TripResponse>>> searchTrips(
+            @RequestBody(required = false) TripSearchRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(tripService.searchTrips(request)));
+    }
+
+    @GetMapping("/search")
+    @Operation(summary = "Tìm kiếm chuyến đi nâng cao (GET query params)")
+    public ResponseEntity<ApiResponse<List<TripResponse>>> searchTripsGet(
+            @ModelAttribute TripSearchRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.searchTrips(request)));
+    }
+
+    @PostMapping("/search/paged")
+    @Operation(summary = "Tìm kiếm chuyến đi nâng cao có phân trang và thống kê bộ lọc")
+    public ResponseEntity<ApiResponse<TripSearchPageResponse>> searchTripsPaged(
+            @RequestBody(required = false) TripSearchRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.searchTripsPaged(request)));
+    }
+
+    @GetMapping("/search/paged")
+    @Operation(summary = "Tìm kiếm chuyến đi nâng cao có phân trang (GET query params)")
+    public ResponseEntity<ApiResponse<TripSearchPageResponse>> searchTripsPagedGet(
+            @ModelAttribute TripSearchRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(tripService.searchTripsPaged(request)));
     }
 
     @PreAuthorize("hasRole('ADMIN')")

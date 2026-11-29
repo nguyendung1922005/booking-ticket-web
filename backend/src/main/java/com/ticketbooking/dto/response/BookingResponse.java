@@ -16,6 +16,8 @@ public class BookingResponse {
     private LocalDateTime departureTime;
     private BigDecimal totalAmount;
     private BookingStatus status;
+    private LocalDateTime expiresAt;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
     private List<TicketResponse> tickets;
 }
