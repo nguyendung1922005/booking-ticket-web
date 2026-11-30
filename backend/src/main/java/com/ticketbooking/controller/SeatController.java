@@ -23,7 +23,7 @@ public class SeatController {
     @GetMapping("/vehicle/{vehicleId}")
     @Operation(summary = "Lấy danh sách ghế theo phương tiện")
     public ResponseEntity<ApiResponse<List<SeatResponse>>> getSeatsByVehicle(@PathVariable Long vehicleId) {
-        List<SeatResponse> seats = seatRepository.findByVehicleId(vehicleId).stream()
+        List<SeatResponse> seats = seatRepository.findByVehicleIdOrderByRowIndexAscColIndexAsc(vehicleId).stream()
                 .map(s -> SeatResponse.builder()
                         .id(s.getId()).vehicleId(s.getVehicle().getId())
                         .seatNumber(s.getSeatNumber()).seatType(s.getSeatType().name())

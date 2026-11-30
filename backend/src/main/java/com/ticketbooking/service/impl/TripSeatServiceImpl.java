@@ -1,12 +1,24 @@
 package com.ticketbooking.service.impl;
 
 import com.ticketbooking.dto.request.HoldSeatsRequest;
+import com.ticketbooking.dto.response.SeatMapResponse;
+import com.ticketbooking.dto.response.TripResponse;
 import com.ticketbooking.dto.response.TripSeatResponse;
 import com.ticketbooking.exception.BadRequestException;
+import com.ticketbooking.exception.ConflictException;
 import com.ticketbooking.exception.ResourceNotFoundException;
+import com.ticketbooking.exception.UnauthorizedException;
+import com.ticketbooking.model.Ticket;
+import com.ticketbooking.model.Trip;
 import com.ticketbooking.model.TripSeat;
 import com.ticketbooking.model.User;
+import com.ticketbooking.model.enums.BookingStatus;
+import com.ticketbooking.model.enums.SeatType;
 import com.ticketbooking.model.enums.TripSeatStatus;
+import com.ticketbooking.model.enums.TripStatus;
+import com.ticketbooking.repository.BookingRepository;
+import com.ticketbooking.repository.TicketRepository;
+import com.ticketbooking.repository.TripRepository;
 import com.ticketbooking.repository.TripSeatRepository;
 import com.ticketbooking.repository.UserRepository;
 import com.ticketbooking.service.TripSeatService;
@@ -14,102 +26,433 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class TripSeatServiceImpl implements TripSeatService {
 
+    private static final int HOLD_DURATION_MINUTES = 10;
+
     private final TripSeatRepository tripSeatRepository;
+    private final TripRepository tripRepository;
     private final UserRepository userRepository;
+    private final BookingRepository bookingRepository;
+    private final TicketRepository ticketRepository;
+    private final BookingExpirationHelper bookingExpirationHelper;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     @Transactional(readOnly = true)
     public List<TripSeatResponse> getSeatsByTrip(Long tripId) {
+        return getSeatsByTrip(tripId, null, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TripSeatResponse> getSeatsByTrip(Long tripId, String currentUserEmail, boolean isAdmin) {
+        if (!tripRepository.existsById(tripId)) {
+            throw new ResourceNotFoundException("Không tìm thấy chuyến đi");
+        }
         LocalDateTime now = LocalDateTime.now();
         return tripSeatRepository.findByTripId(tripId)
                 .stream()
                 .sorted(Comparator
                         .comparingInt((TripSeat ts) -> ts.getSeat().getRowIndex())
                         .thenComparingInt(ts -> ts.getSeat().getColIndex()))
-                .map(ts -> toResponse(ts, now))
+                .map(ts -> toResponse(ts, now, currentUserEmail, isAdmin))
                 .collect(Collectors.toList());
     }
 
     @Override
-    @Transactional
-    public List<TripSeatResponse> holdSeats(Long userId, HoldSeatsRequest request) {
-        if (request == null || request.getTripSeatIds() == null || request.getTripSeatIds().isEmpty()) {
-            throw new BadRequestException("Vui lòng chọn ít nhất một ghế");
-        }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-
-        List<Long> sortedIds = request.getTripSeatIds().stream()
-                .distinct()
-                .sorted()
-                .toList();
+    @Transactional(readOnly = true)
+    public SeatMapResponse getSeatMap(Long tripId, String currentUserEmail, boolean isAdmin) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi"));
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime holdUntil = now.plusMinutes(10);
-        List<TripSeat> updatedSeats = new ArrayList<>();
+        List<TripSeat> tripSeats = tripSeatRepository.findByTripId(tripId)
+                .stream()
+                .sorted(Comparator
+                        .comparingInt((TripSeat ts) -> ts.getSeat().getRowIndex())
+                        .thenComparingInt(ts -> ts.getSeat().getColIndex()))
+                .toList();
 
-        for (Long tripSeatId : sortedIds) {
-            TripSeat locked = tripSeatRepository.findByIdWithLock(tripSeatId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Ghế không tồn tại"));
-            boolean isExpiredHold = locked.getStatus() == TripSeatStatus.HOLDING
-                    && locked.getLockedUntil() != null
-                    && locked.getLockedUntil().isBefore(now);
+        List<TripSeatResponse> seatResponses = tripSeats.stream()
+                .map(ts -> toResponse(ts, now, currentUserEmail, isAdmin))
+                .collect(Collectors.toList());
 
-            if (locked.getStatus() != TripSeatStatus.AVAILABLE && !isExpiredHold) {
-                throw new BadRequestException("Ghế " + locked.getSeat().getSeatNumber() + " không còn trống");
+        int maxRow = seatResponses.stream()
+                .map(TripSeatResponse::getRowIndex)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0);
+        int maxCol = seatResponses.stream()
+                .map(TripSeatResponse::getColIndex)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0);
+
+        int rowCount = seatResponses.isEmpty() ? 0 : maxRow + 1;
+        int colCount = seatResponses.isEmpty() ? 0 : maxCol + 1;
+        int aisleAfterCol = resolveAisleAfterCol(colCount);
+
+        long availableCount = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.AVAILABLE)
+                .count();
+        long holdingCount = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.HOLDING)
+                .count();
+        long bookedCount = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.BOOKED)
+                .count();
+        long myHeldCount = seatResponses.stream()
+                .filter(TripSeatResponse::isHeldByCurrentUser)
+                .count();
+
+        long availableStd = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.AVAILABLE && s.getSeatType() == SeatType.STANDARD)
+                .count();
+        long availableVip = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.AVAILABLE && s.getSeatType() == SeatType.VIP)
+                .count();
+
+        BigDecimal minAvailPrice = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.AVAILABLE)
+                .map(TripSeatResponse::getFinalPrice)
+                .filter(Objects::nonNull)
+                .min(Comparator.naturalOrder())
+                .orElse(trip.getBasePrice());
+        BigDecimal maxAvailPrice = seatResponses.stream()
+                .filter(s -> s.getStatus() == TripSeatStatus.AVAILABLE)
+                .map(TripSeatResponse::getFinalPrice)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(trip.getBasePrice());
+
+        LocalDateTime myHoldExpiresAt = seatResponses.stream()
+                .filter(TripSeatResponse::isHeldByCurrentUser)
+                .map(TripSeatResponse::getLockedUntil)
+                .filter(Objects::nonNull)
+                .min(LocalDateTime::compareTo)
+                .orElse(null);
+
+        Long pendingBookingId = null;
+        String pendingBookingCode = null;
+        if (currentUserEmail != null) {
+            User currentUser = userRepository.findByEmail(currentUserEmail).orElse(null);
+            if (currentUser != null) {
+                var pendingBookings = bookingRepository.findActivePendingBookingsByUserAndTrip(
+                        currentUser.getId(), tripId, now);
+                if (!pendingBookings.isEmpty()) {
+                    pendingBookingId = pendingBookings.get(0).getId();
+                    pendingBookingCode = pendingBookings.get(0).getBookingCode();
+                }
             }
-            locked.setStatus(TripSeatStatus.HOLDING);
-            locked.setLockedByUser(user);
-            locked.setLockedUntil(holdUntil);
-            updatedSeats.add(tripSeatRepository.save(locked));
         }
-        return updatedSeats.stream().map(ts -> toResponse(ts, now)).collect(Collectors.toList());
+
+        TripResponse tripDto = TripResponse.builder()
+                .id(trip.getId())
+                .origin(trip.getRoute().getOrigin())
+                .destination(trip.getRoute().getDestination())
+                .durationMinutes(trip.getRoute().getDurationMinutes())
+                .departureTime(trip.getDepartureTime())
+                .arrivalTime(trip.getArrivalTime())
+                .basePrice(trip.getBasePrice())
+                .status(trip.getStatus())
+                .vehicleType(trip.getVehicle().getType())
+                .vehicleName(trip.getVehicle().getName())
+                .vehicleCode(trip.getVehicle().getCode())
+                .vehicleId(trip.getVehicle().getId())
+                .routeId(trip.getRoute().getId())
+                .availableSeats((int) availableCount)
+                .availableStandardSeats((int) availableStd)
+                .availableVipSeats((int) availableVip)
+                .minSeatPrice(minAvailPrice)
+                .maxSeatPrice(maxAvailPrice)
+                .totalSeats(trip.getVehicle().getTotalSeats())
+                .build();
+
+        return SeatMapResponse.builder()
+                .trip(tripDto)
+                .rowCount(rowCount)
+                .colCount(colCount)
+                .aisleAfterCol(aisleAfterCol)
+                .availableCount(availableCount)
+                .holdingCount(holdingCount)
+                .bookedCount(bookedCount)
+                .myHeldCount(myHeldCount)
+                .myHoldExpiresAt(myHoldExpiresAt)
+                .pendingBookingId(pendingBookingId)
+                .pendingBookingCode(pendingBookingCode)
+                .serverTime(now)
+                .seats(seatResponses)
+                .build();
+    }
+
+    @Override
+    public List<TripSeatResponse> holdSeats(Long userId, HoldSeatsRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Yêu cầu giữ ghế không hợp lệ");
+        }
+
+        boolean hasTripSeatIds = request.getTripSeatIds() != null && !request.getTripSeatIds().isEmpty();
+        boolean hasTripAndSeatIds = request.getTripId() != null
+                && request.getSeatIds() != null
+                && !request.getSeatIds().isEmpty();
+
+        List<Long> targetTripSeatIds;
+        if (hasTripSeatIds) {
+            targetTripSeatIds = request.getTripSeatIds().stream()
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .sorted()
+                    .toList();
+            if (targetTripSeatIds.isEmpty()) {
+                throw new BadRequestException("Vui lòng chọn ít nhất một ghế");
+            }
+        } else if (hasTripAndSeatIds) {
+            if (!tripRepository.existsById(request.getTripId())) {
+                throw new ResourceNotFoundException("Không tìm thấy chuyến đi");
+            }
+            List<Long> sortedSeatIds = request.getSeatIds().stream()
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .sorted()
+                    .toList();
+            if (sortedSeatIds.isEmpty()) {
+                throw new BadRequestException("Vui lòng chọn ít nhất một ghế");
+            }
+            targetTripSeatIds = tripSeatRepository.findIdsByTripAndSeatIds(request.getTripId(), sortedSeatIds);
+            if (targetTripSeatIds.size() != sortedSeatIds.size()) {
+                throw new ResourceNotFoundException("Một hoặc nhiều ghế không tồn tại trên chuyến đi này");
+            }
+        } else {
+            throw new BadRequestException("Vui lòng chọn ít nhất một ghế");
+        }
+
+        // Hết hạn các đơn PENDING quá hạn TRƯỚC khi mở transaction khóa TripSeat (đảm bảo thứ tự khóa Booking -> TripSeat)
+        bookingExpirationHelper.expireStaleBookingsForTripSeats(targetTripSeatIds);
+
+        return transactionTemplate.execute(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
+            if (!Boolean.TRUE.equals(user.getIsActive())) {
+                throw new UnauthorizedException("Tài khoản của bạn đã bị khóa");
+            }
+
+            List<TripSeat> lockedSeats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(targetTripSeatIds);
+            if (lockedSeats.size() != targetTripSeatIds.size()) {
+                throw new ResourceNotFoundException("Một hoặc nhiều ghế không tồn tại");
+            }
+
+            Trip trip = lockedSeats.get(0).getTrip();
+            Long resolvedTripId = trip.getId();
+            if (request.getTripId() != null && !request.getTripId().equals(resolvedTripId)) {
+                throw new BadRequestException("Ghế được chọn không thuộc chuyến đi đã yêu cầu");
+            }
+            boolean sameTrip = lockedSeats.stream()
+                    .allMatch(ts -> ts.getTrip().getId().equals(resolvedTripId));
+            if (!sameTrip) {
+                throw new BadRequestException("Tất cả ghế giữ phải thuộc cùng một chuyến đi");
+            }
+            if (trip.getStatus() != TripStatus.SCHEDULED) {
+                throw new ConflictException("Chuyến đi đã khởi hành hoặc đã bị hủy, không thể giữ ghế");
+            }
+
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime holdUntil = now.plusMinutes(HOLD_DURATION_MINUTES);
+
+            Map<Long, Ticket> activeTicketBySeatId = ticketRepository.findActiveByTripSeatIdsWithDetails(targetTripSeatIds)
+                    .stream()
+                    .collect(Collectors.toMap(t -> t.getTripSeat().getId(), t -> t, (a, b) -> a));
+
+            List<Long> conflictingIds = new ArrayList<>();
+            List<String> conflictingNumbers = new ArrayList<>();
+            List<String> ownPendingCodes = new ArrayList<>();
+
+            for (TripSeat ts : lockedSeats) {
+                Ticket activeTicket = activeTicketBySeatId.get(ts.getId());
+                if (activeTicket != null) {
+                    conflictingIds.add(ts.getId());
+                    conflictingNumbers.add(ts.getSeat().getSeatNumber());
+                    if (activeTicket.getBooking().getUser().getId().equals(userId)
+                            && activeTicket.getBooking().getStatus() == BookingStatus.PENDING) {
+                        ownPendingCodes.add(activeTicket.getBooking().getBookingCode());
+                    }
+                    continue;
+                }
+
+                boolean isAvailable = ts.getStatus() == TripSeatStatus.AVAILABLE;
+                boolean isExpiredHold = ts.getStatus() == TripSeatStatus.HOLDING
+                        && ts.getLockedUntil() != null
+                        && ts.getLockedUntil().isBefore(now);
+                boolean isOwnActiveHold = ts.getStatus() == TripSeatStatus.HOLDING
+                        && ts.getLockedByUser() != null
+                        && ts.getLockedByUser().getId().equals(userId)
+                        && (ts.getLockedUntil() == null || !ts.getLockedUntil().isBefore(now));
+
+                if (!isAvailable && !isExpiredHold && !isOwnActiveHold) {
+                    conflictingIds.add(ts.getId());
+                    conflictingNumbers.add(ts.getSeat().getSeatNumber());
+                }
+            }
+
+            if (!conflictingIds.isEmpty()) {
+                String message = (!ownPendingCodes.isEmpty() && ownPendingCodes.size() == conflictingIds.size())
+                        ? "Ghế " + String.join(", ", conflictingNumbers)
+                                + " đang thuộc đơn chờ thanh toán " + ownPendingCodes.stream().distinct().collect(Collectors.joining(", "))
+                                + ". Vui lòng thanh toán tiếp hoặc hủy đơn trước khi chọn lại."
+                        : "Ghế " + String.join(", ", conflictingNumbers)
+                                + " vừa được hành khách khác giữ hoặc đã đặt. Vui lòng làm mới sơ đồ ghế và chọn lại.";
+                throw new ConflictException(message, conflictingIds, conflictingNumbers);
+            }
+
+            for (TripSeat ts : lockedSeats) {
+                ts.setStatus(TripSeatStatus.HOLDING);
+                ts.setLockedByUser(user);
+                ts.setLockedUntil(holdUntil);
+                BigDecimal extra = ts.getSeat().getExtraPrice() != null
+                        ? ts.getSeat().getExtraPrice()
+                        : BigDecimal.ZERO;
+                ts.setFinalPrice(trip.getBasePrice().add(extra));
+            }
+
+            List<TripSeat> saved = tripSeatRepository.saveAll(lockedSeats);
+            return saved.stream()
+                    .sorted(Comparator
+                            .comparingInt((TripSeat ts) -> ts.getSeat().getRowIndex())
+                            .thenComparingInt(ts -> ts.getSeat().getColIndex()))
+                    .map(ts -> toResponse(ts, now, user.getEmail(), false))
+                    .collect(Collectors.toList());
+        });
     }
 
     @Override
     @Transactional
     public void releaseSeats(Long userId, List<Long> tripSeatIds) {
-        List<TripSeat> seats = tripSeatRepository.findAllByIds(tripSeatIds);
+        if (tripSeatIds == null || tripSeatIds.isEmpty()) {
+            return;
+        }
+        List<Long> sortedIds = tripSeatIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList();
+        if (sortedIds.isEmpty()) {
+            return;
+        }
+
+        // Tuân thủ thứ tự khóa Booking -> TripSeat nếu ghế đang gắn với đơn chờ thanh toán của chính userId
+        List<Long> activeBookingIds = ticketRepository.findActiveBookingIdsByTripSeatIds(sortedIds);
+        for (Long bookingId : activeBookingIds) {
+            var booking = bookingRepository.findByIdForUpdate(bookingId).orElse(null);
+            if (booking == null || !booking.getUser().getId().equals(userId)) {
+                continue;
+            }
+            if (booking.getStatus() == BookingStatus.PENDING) {
+                bookingExpirationHelper.releaseTicketsAndSeats(booking, BookingStatus.CANCELLED);
+            } else if (booking.getStatus() == BookingStatus.PROCESSING || booking.getStatus() == BookingStatus.PAID) {
+                throw new ConflictException("Ghế đang thuộc đơn đặt vé đang xử lý hoặc đã thanh toán, không thể hủy giữ");
+            }
+        }
+
+        List<TripSeat> seats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(sortedIds);
+        List<TripSeat> toRelease = new ArrayList<>();
         for (TripSeat ts : seats) {
-            if (ts.getLockedByUser() != null && ts.getLockedByUser().getId().equals(userId)) {
+            if (ts.getStatus() == TripSeatStatus.HOLDING
+                    && ts.getLockedByUser() != null
+                    && ts.getLockedByUser().getId().equals(userId)) {
                 ts.setStatus(TripSeatStatus.AVAILABLE);
                 ts.setLockedByUser(null);
                 ts.setLockedUntil(null);
-                tripSeatRepository.save(ts);
+                toRelease.add(ts);
             }
+        }
+        if (!toRelease.isEmpty()) {
+            tripSeatRepository.saveAll(toRelease);
         }
     }
 
     @Override
     @Transactional
-    @Scheduled(fixedRate = 60000) // chạy mỗi phút
-    public void releaseExpiredHolds() {
-        List<TripSeat> expired = tripSeatRepository.findExpiredHolds(LocalDateTime.now());
-        for (TripSeat ts : expired) {
+    public void releaseMyHoldsByTrip(Long userId, Long tripId) {
+        if (!tripRepository.existsById(tripId)) {
+            throw new ResourceNotFoundException("Không tìm thấy chuyến đi");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        var pendingBookings = bookingRepository.findActivePendingBookingsByUserAndTrip(userId, tripId, now);
+        for (var pending : pendingBookings) {
+            var lockedBooking = bookingRepository.findByIdForUpdate(pending.getId()).orElse(null);
+            if (lockedBooking != null && lockedBooking.getStatus() == BookingStatus.PENDING) {
+                bookingExpirationHelper.releaseTicketsAndSeats(lockedBooking, BookingStatus.CANCELLED);
+            }
+        }
+
+        List<TripSeat> myHeldSeats = tripSeatRepository.findByTripIdAndLockedByUserIdAndStatusForUpdate(
+                tripId, userId, TripSeatStatus.HOLDING);
+        if (myHeldSeats.isEmpty()) {
+            return;
+        }
+        for (TripSeat ts : myHeldSeats) {
             ts.setStatus(TripSeatStatus.AVAILABLE);
             ts.setLockedByUser(null);
             ts.setLockedUntil(null);
         }
-        tripSeatRepository.saveAll(expired);
+        tripSeatRepository.saveAll(myHeldSeats);
     }
 
-    private TripSeatResponse toResponse(TripSeat ts, LocalDateTime now) {
+    @Override
+    @Scheduled(fixedRate = 30000, initialDelay = 60000)
+    public void releaseExpiredHolds() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Long> expiredBookingIds = bookingRepository.findExpiredPendingBookingIds(now);
+        for (Long bookingId : expiredBookingIds) {
+            bookingExpirationHelper.expireBookingIfExpired(bookingId);
+        }
+
+        transactionTemplate.executeWithoutResult(status ->
+                tripSeatRepository.releaseExpiredHolds(LocalDateTime.now())
+        );
+    }
+
+    private int resolveAisleAfterCol(int colCount) {
+        if (colCount <= 1) return -1;
+        if (colCount == 2) return 0;
+        if (colCount == 3) return 1;
+        return (colCount / 2) - 1;
+    }
+
+    private TripSeatResponse toResponse(TripSeat ts, LocalDateTime now, String currentUserEmail, boolean isAdmin) {
         boolean isExpiredHold = ts.getStatus() == TripSeatStatus.HOLDING
                 && ts.getLockedUntil() != null
                 && ts.getLockedUntil().isBefore(now);
         TripSeatStatus effectiveStatus = isExpiredHold ? TripSeatStatus.AVAILABLE : ts.getStatus();
-        String lockedEmail = (!isExpiredHold && ts.getLockedByUser() != null)
+
+        boolean isActiveHold = effectiveStatus == TripSeatStatus.HOLDING;
+        boolean heldByCurrentUser = isActiveHold
+                && currentUserEmail != null
+                && ts.getLockedByUser() != null
+                && currentUserEmail.equalsIgnoreCase(ts.getLockedByUser().getEmail());
+
+        LocalDateTime effectiveLockedUntil = isActiveHold ? ts.getLockedUntil() : null;
+        Long remainingSeconds = null;
+        if (isActiveHold && effectiveLockedUntil != null) {
+            long seconds = Duration.between(now, effectiveLockedUntil).getSeconds();
+            remainingSeconds = Math.max(0L, seconds);
+        }
+
+        String visibleLockedEmail = (isActiveHold && ts.getLockedByUser() != null && (isAdmin || heldByCurrentUser))
                 ? ts.getLockedByUser().getEmail()
                 : null;
 
@@ -123,7 +466,10 @@ public class TripSeatServiceImpl implements TripSeatService {
                 .extraPrice(ts.getSeat().getExtraPrice())
                 .finalPrice(ts.getFinalPrice())
                 .status(effectiveStatus)
-                .lockedByUserEmail(lockedEmail)
+                .lockedUntil(effectiveLockedUntil)
+                .remainingHoldSeconds(remainingSeconds)
+                .heldByCurrentUser(heldByCurrentUser)
+                .lockedByUserEmail(visibleLockedEmail)
                 .build();
     }
 }

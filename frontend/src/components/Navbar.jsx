@@ -1,7 +1,7 @@
 export default function Navbar({ user, onNavigate, currentPage, onLogout }) {
   return (
     <nav className="navbar">
-      <div className="nav-brand">🎫 TicketBooking</div>
+      <div className="nav-brand">🎫 Traveloke</div>
       <div className="nav-links">
         <button className={currentPage === 'search' ? 'nav-btn active' : 'nav-btn'}
           onClick={() => onNavigate('search')}>🔍 Tìm chuyến</button>

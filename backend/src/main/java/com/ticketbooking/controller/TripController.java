@@ -2,9 +2,13 @@ package com.ticketbooking.controller;
 
 import com.ticketbooking.dto.request.TripSearchRequest;
 import com.ticketbooking.dto.response.ApiResponse;
+import com.ticketbooking.dto.response.SeatMapResponse;
 import com.ticketbooking.dto.response.TripResponse;
 import com.ticketbooking.dto.response.TripSearchOptionsResponse;
 import com.ticketbooking.dto.response.TripSearchPageResponse;
+import com.ticketbooking.dto.response.TripSeatResponse;
+import com.ticketbooking.security.SecurityUtils;
+import com.ticketbooking.service.TripSeatService;
 import com.ticketbooking.service.TripService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +26,7 @@ import java.util.List;
 public class TripController {
 
     private final TripService tripService;
+    private final TripSeatService tripSeatService;
 
     @GetMapping
     @Operation(summary = "Lấy tất cả chuyến đi")
@@ -33,6 +38,30 @@ public class TripController {
     @Operation(summary = "Lấy chi tiết chuyến đi theo ID")
     public ResponseEntity<ApiResponse<TripResponse>> getTripById(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(tripService.getTripById(id)));
+    }
+
+    @GetMapping("/{id}/seats")
+    @Operation(summary = "Lấy danh sách ghế của chuyến đi theo ID")
+    public ResponseEntity<ApiResponse<List<TripSeatResponse>>> getTripSeats(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                tripSeatService.getSeatsByTrip(
+                        id,
+                        SecurityUtils.getCurrentUserEmail(),
+                        SecurityUtils.isCurrentUserAdmin()
+                )
+        ));
+    }
+
+    @GetMapping("/{id}/seat-map")
+    @Operation(summary = "Lấy sơ đồ ghế đầy đủ của chuyến đi theo ID")
+    public ResponseEntity<ApiResponse<SeatMapResponse>> getTripSeatMap(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                tripSeatService.getSeatMap(
+                        id,
+                        SecurityUtils.getCurrentUserEmail(),
+                        SecurityUtils.isCurrentUserAdmin()
+                )
+        ));
     }
 
     @GetMapping("/search-options")

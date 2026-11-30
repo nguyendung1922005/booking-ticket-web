@@ -3,10 +3,13 @@ package com.ticketbooking.repository;
 import com.ticketbooking.model.TripSeat;
 import com.ticketbooking.model.enums.TripSeatStatus;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
@@ -31,14 +34,60 @@ public interface TripSeatRepository extends JpaRepository<TripSeat, Long> {
     List<TripSeat> findByTripIdAndStatus(Long tripId, TripSeatStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("SELECT ts FROM TripSeat ts WHERE ts.id = :id")
     Optional<TripSeat> findByIdWithLock(@Param("id") Long id);
 
-    @Query("SELECT ts FROM TripSeat ts WHERE ts.status = 'HOLDING' AND ts.lockedUntil < :now")
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("SELECT ts FROM TripSeat ts JOIN FETCH ts.seat JOIN FETCH ts.trip WHERE ts.id IN :ids ORDER BY ts.id ASC")
+    List<TripSeat> findAllByIdsWithLockOrderByIdAsc(@Param("ids") List<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("SELECT ts FROM TripSeat ts JOIN FETCH ts.seat JOIN FETCH ts.trip WHERE ts.trip.id = :tripId AND ts.seat.id IN :seatIds ORDER BY ts.id ASC")
+    List<TripSeat> findAllByTripAndSeatIdsWithLockOrderByIdAsc(@Param("tripId") Long tripId, @Param("seatIds") List<Long> seatIds);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("SELECT ts FROM TripSeat ts WHERE ts.trip.id = :tripId AND ts.lockedByUser.id = :userId AND ts.status = :status ORDER BY ts.id ASC")
+    List<TripSeat> findByTripIdAndLockedByUserIdAndStatusForUpdate(
+            @Param("tripId") Long tripId,
+            @Param("userId") Long userId,
+            @Param("status") TripSeatStatus status
+    );
+
+    @Query("SELECT ts FROM TripSeat ts WHERE ts.status = com.ticketbooking.model.enums.TripSeatStatus.HOLDING AND ts.lockedUntil < :now")
     List<TripSeat> findExpiredHolds(@Param("now") LocalDateTime now);
 
-    @Query("SELECT ts FROM TripSeat ts WHERE ts.id IN :ids")
+    @Query("SELECT ts.id FROM TripSeat ts WHERE ts.trip.id = :tripId AND ts.seat.id IN :seatIds ORDER BY ts.id ASC")
+    List<Long> findIdsByTripAndSeatIds(@Param("tripId") Long tripId, @Param("seatIds") List<Long> seatIds);
+
+    @Modifying
+    @Query("""
+        UPDATE TripSeat ts
+        SET ts.status = com.ticketbooking.model.enums.TripSeatStatus.AVAILABLE,
+            ts.lockedByUser = null,
+            ts.lockedUntil = null
+        WHERE ts.status = com.ticketbooking.model.enums.TripSeatStatus.HOLDING
+          AND ts.lockedUntil < :now
+          AND NOT EXISTS (
+              SELECT 1 FROM Ticket t
+              WHERE t.tripSeat = ts
+                AND t.status = com.ticketbooking.model.enums.TicketStatus.ACTIVE
+                AND t.booking.status IN (
+                    com.ticketbooking.model.enums.BookingStatus.PAID,
+                    com.ticketbooking.model.enums.BookingStatus.PROCESSING
+                )
+          )
+    """)
+    int releaseExpiredHolds(@Param("now") LocalDateTime now);
+
+    @Query("SELECT ts FROM TripSeat ts JOIN FETCH ts.seat JOIN FETCH ts.trip WHERE ts.id IN :ids")
     List<TripSeat> findAllByIds(@Param("ids") List<Long> ids);
+
+    @Query("SELECT ts FROM TripSeat ts JOIN FETCH ts.trip WHERE ts.seat.id = :seatId AND ts.status <> com.ticketbooking.model.enums.TripSeatStatus.BOOKED")
+    List<TripSeat> findModifiableBySeatId(@Param("seatId") Long seatId);
 
     @Query("""
         SELECT ts.trip.id AS tripId,

@@ -7,12 +7,16 @@ import com.ticketbooking.dto.response.TripSearchPageResponse;
 import com.ticketbooking.exception.BadRequestException;
 import com.ticketbooking.exception.ResourceNotFoundException;
 import com.ticketbooking.model.Route;
+import com.ticketbooking.model.Seat;
 import com.ticketbooking.model.Trip;
+import com.ticketbooking.model.TripSeat;
 import com.ticketbooking.model.Vehicle;
 import com.ticketbooking.model.enums.SeatType;
+import com.ticketbooking.model.enums.TripSeatStatus;
 import com.ticketbooking.model.enums.TripStatus;
 import com.ticketbooking.model.enums.VehicleType;
 import com.ticketbooking.repository.RouteRepository;
+import com.ticketbooking.repository.SeatRepository;
 import com.ticketbooking.repository.TripRepository;
 import com.ticketbooking.repository.TripSeatRepository;
 import com.ticketbooking.repository.VehicleRepository;
@@ -46,6 +50,7 @@ public class TripServiceImpl implements TripService {
     private final TripSeatRepository tripSeatRepository;
     private final RouteRepository routeRepository;
     private final VehicleRepository vehicleRepository;
+    private final SeatRepository seatRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -193,7 +198,32 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional
     public TripResponse createTrip(Trip trip) {
+        if (trip.getRoute() != null && trip.getRoute().getId() != null) {
+            Route route = routeRepository.findById(trip.getRoute().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tuyến đường"));
+            trip.setRoute(route);
+        }
+        if (trip.getVehicle() != null && trip.getVehicle().getId() != null) {
+            Vehicle vehicle = vehicleRepository.findById(trip.getVehicle().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phương tiện"));
+            trip.setVehicle(vehicle);
+        }
         Trip saved = tripRepository.save(trip);
+        List<Seat> vehicleSeats = seatRepository.findByVehicleIdOrderByRowIndexAscColIndexAsc(saved.getVehicle().getId());
+        if (!vehicleSeats.isEmpty()) {
+            List<TripSeat> generated = vehicleSeats.stream()
+                    .map(seat -> {
+                        BigDecimal extra = seat.getExtraPrice() != null ? seat.getExtraPrice() : BigDecimal.ZERO;
+                        return TripSeat.builder()
+                                .trip(saved)
+                                .seat(seat)
+                                .status(TripSeatStatus.AVAILABLE)
+                                .finalPrice(saved.getBasePrice().add(extra))
+                                .build();
+                    })
+                    .collect(Collectors.toList());
+            tripSeatRepository.saveAll(generated);
+        }
         Trip reloaded = tripRepository.findById(saved.getId()).orElse(saved);
         return toResponsesBatch(List.of(reloaded)).get(0);
     }

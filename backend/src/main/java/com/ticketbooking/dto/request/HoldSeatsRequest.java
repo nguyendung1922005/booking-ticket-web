@@ -7,4 +7,5 @@ import java.util.List;
 public class HoldSeatsRequest {
     private Long tripId;
     private List<Long> tripSeatIds;
+    private List<Long> seatIds;
 }

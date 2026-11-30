@@ -3,7 +3,9 @@ package com.ticketbooking.dto.response;
 import com.ticketbooking.model.enums.SeatType;
 import com.ticketbooking.model.enums.TripSeatStatus;
 import lombok.*;
+
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class TripSeatResponse {
@@ -16,5 +18,8 @@ public class TripSeatResponse {
     private BigDecimal extraPrice;
     private BigDecimal finalPrice;
     private TripSeatStatus status;
+    private LocalDateTime lockedUntil;
+    private Long remainingHoldSeconds;
+    private boolean heldByCurrentUser;
     private String lockedByUserEmail;
 }

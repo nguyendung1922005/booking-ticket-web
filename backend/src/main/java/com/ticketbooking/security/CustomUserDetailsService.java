@@ -26,18 +26,15 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy người dùng: " + email));
 
-        if (!user.getIsActive()) {
-            throw new UsernameNotFoundException("Tài khoản bị khóa: " + email);
-        }
-
         List<GrantedAuthority> authorities = Collections.singletonList(
                 new SimpleGrantedAuthority("ROLE_" + user.getRole().name())
         );
 
-        return new org.springframework.security.core.userdetails.User(
-                user.getEmail(),
-                user.getPasswordHash(),
-                authorities
-        );
+        return org.springframework.security.core.userdetails.User
+                .withUsername(user.getEmail())
+                .password(user.getPasswordHash())
+                .disabled(!Boolean.TRUE.equals(user.getIsActive()))
+                .authorities(authorities)
+                .build();
     }
 }

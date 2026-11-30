@@ -9,7 +9,11 @@ export const bookingApi = {
 };
 
 export const paymentApi = {
-  pay: (data) => client.post('/payments', data),
+  pay: (data, idempotencyKey) =>
+    client.post('/payments/process', data, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    }),
+  getByIdempotencyKey: (key) => client.get(`/payments/idempotency/${encodeURIComponent(key)}`),
 };
 
 export const ticketApi = {

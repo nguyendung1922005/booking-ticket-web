@@ -4,7 +4,7 @@ import com.ticketbooking.dto.response.TicketResponse;
 import java.util.List;
 
 public interface TicketService {
-    List<TicketResponse> getTicketsByBooking(Long bookingId);
-    TicketResponse getTicketById(Long id);
-    void cancelTicket(Long id, Long userId);
+    List<TicketResponse> getTicketsByBooking(Long bookingId, Long userId, boolean isAdmin);
+    TicketResponse getTicketById(Long id, Long userId, boolean isAdmin);
+    void cancelTicket(Long id, Long userId, boolean isAdmin);
 }
