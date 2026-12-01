@@ -4,6 +4,14 @@ import { tripApi } from '../api/tripApi';
 import HeroSearchWidget from '../components/HeroSearchWidget';
 import AdvancedFilterSidebar from '../components/AdvancedFilterSidebar';
 import TripCard from '../components/TripCard';
+import {
+  EMPTY_FLIGHT_LEG,
+  FLIGHT_TYPES,
+  getFlightLegs,
+  getLegLabel,
+  readFlightItinerary,
+  validateFlightItinerary,
+} from '../flightItinerary';
 import '../styles/search.css';
 
 const DEFAULT_CRITERIA = {
@@ -12,6 +20,11 @@ const DEFAULT_CRITERIA = {
   departureDateFrom: '',
   departureDateTo: '',
   vehicleType: '',
+  flightType: 'oneway',
+  flightDateRange: false,
+  returnDate: '',
+  extraLegs: [EMPTY_FLIGHT_LEG],
+  activeLeg: 0,
   minPrice: '',
   maxPrice: '',
   departureTimeSlots: [],
@@ -25,6 +38,10 @@ const DEFAULT_CRITERIA = {
   page: 0,
   size: 8,
 };
+
+const EMPTY_PAGE = { content: [], page: 0, totalElements: 0, totalPages: 0, facets: null };
+
+const legDateFormatter = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'UTC' });
 
 const TIME_SLOT_LABELS = {
   EARLY_MORNING: 'Sáng sớm (00-06h)',
@@ -40,14 +57,17 @@ function readInitialCriteriaFromUrl() {
     .map((s) => s.trim())
     .filter(Boolean);
   const legacySingleDate = params.get('departureDate') || '';
+  const vehicleType = params.get('vehicleType') || '';
 
   return {
     ...DEFAULT_CRITERIA,
     origin: params.get('origin') || '',
     destination: params.get('destination') || '',
     departureDateFrom: params.get('from') || legacySingleDate,
-    departureDateTo: params.get('to') || legacySingleDate,
-    vehicleType: params.get('vehicleType') || '',
+    departureDateTo: params.get('to') || (vehicleType === 'FLIGHT' ? '' : legacySingleDate),
+    vehicleType,
+    ...readFlightItinerary(params, vehicleType),
+    flightDateRange: vehicleType === 'FLIGHT' && !params.has('flightType') && (params.has('from') || params.has('to')),
     minPrice: params.get('minPrice') || '',
     maxPrice: params.get('maxPrice') || '',
     departureTimeSlots: slots,
@@ -69,9 +89,23 @@ function syncUrlWithCriteria(criteria) {
   const params = new URLSearchParams();
   if (criteria.origin.trim()) params.set('origin', criteria.origin.trim());
   if (criteria.destination.trim()) params.set('destination', criteria.destination.trim());
-  if (criteria.departureDateFrom) params.set('from', criteria.departureDateFrom);
-  if (criteria.departureDateTo) params.set('to', criteria.departureDateTo);
+  if (criteria.vehicleType === 'FLIGHT' && criteria.flightType === 'oneway' && !criteria.flightDateRange) {
+    if (criteria.departureDateFrom) params.set('departureDate', criteria.departureDateFrom);
+  } else {
+    if (criteria.departureDateFrom) params.set('from', criteria.departureDateFrom);
+    if (criteria.departureDateTo) params.set('to', criteria.departureDateTo);
+  }
   if (criteria.vehicleType) params.set('vehicleType', criteria.vehicleType);
+  if (getFlightLegs(criteria).length > 0) {
+    params.set('flightType', criteria.flightType);
+    if (criteria.flightType === 'roundtrip') params.set('returnDate', criteria.returnDate);
+    if (criteria.flightType === 'multicity') {
+      criteria.extraLegs.forEach(({ origin, destination, date }) => {
+        params.append('leg', [origin.trim(), destination.trim(), date].join('\n'));
+      });
+    }
+    if (criteria.activeLeg > 0) params.set('activeLeg', String(criteria.activeLeg));
+  }
   if (criteria.minPrice) params.set('minPrice', criteria.minPrice);
   if (criteria.maxPrice) params.set('maxPrice', criteria.maxPrice);
   criteria.departureTimeSlots.forEach((slot) => params.append('slot', slot));
@@ -91,12 +125,16 @@ function syncUrlWithCriteria(criteria) {
 }
 
 function toApiPayload(criteria) {
+  const leg = getFlightLegs(criteria)[criteria.activeLeg];
+  const singleFlightDate = criteria.vehicleType === 'FLIGHT' && !criteria.flightDateRange
+    ? criteria.departureDateFrom
+    : '';
   return {
-    origin: criteria.origin.trim() || null,
-    destination: criteria.destination.trim() || null,
-    departureDate: null,
-    departureDateFrom: criteria.departureDateFrom || null,
-    departureDateTo: criteria.departureDateTo || null,
+    origin: (leg?.origin ?? criteria.origin).trim() || null,
+    destination: (leg?.destination ?? criteria.destination).trim() || null,
+    departureDate: leg?.date || singleFlightDate || null,
+    departureDateFrom: leg || singleFlightDate ? null : criteria.departureDateFrom || null,
+    departureDateTo: leg || singleFlightDate ? null : criteria.departureDateTo || null,
     vehicleType: criteria.vehicleType || null,
     minPrice: criteria.minPrice !== '' ? Number(criteria.minPrice) : null,
     maxPrice: criteria.maxPrice !== '' ? Number(criteria.maxPrice) : null,
@@ -117,10 +155,11 @@ function toApiPayload(criteria) {
 }
 
 function validateRanges(criteria) {
-  let dateError = '';
+  let dateError = validateFlightItinerary(criteria);
   let priceError = '';
 
   if (
+    getFlightLegs(criteria).length === 0 &&
     criteria.departureDateFrom &&
     criteria.departureDateTo &&
     criteria.departureDateFrom > criteria.departureDateTo
@@ -145,28 +184,20 @@ function validateRanges(criteria) {
 
 export default function SearchPage({ onSelectTrip }) {
   const initialCriteria = useMemo(() => readInitialCriteriaFromUrl(), []);
+  const initialValidation = useMemo(() => validateRanges(initialCriteria), [initialCriteria]);
   const [heroForm, setHeroForm] = useState(initialCriteria);
   const [sidebarDraft, setSidebarDraft] = useState(initialCriteria);
   const [appliedCriteria, setAppliedCriteria] = useState(initialCriteria);
 
   const [searchOptions, setSearchOptions] = useState(null);
-  const [pageData, setPageData] = useState({
-    content: [],
-    page: 0,
-    size: 8,
-    totalElements: 0,
-    totalPages: 0,
-    hasNext: false,
-    hasPrevious: false,
-    facets: null,
-  });
-  const [loading, setLoading] = useState(true);
+  const [pageData, setPageData] = useState(EMPTY_PAGE);
+  const [loading, setLoading] = useState(!initialValidation.dateError && !initialValidation.priceError);
   const [error, setError] = useState('');
-  const [dateError, setDateError] = useState('');
-  const [priceError, setPriceError] = useState('');
+  const [dateError, setDateError] = useState(initialValidation.dateError);
+  const [priceError, setPriceError] = useState(initialValidation.priceError);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  const executeSearch = async (nextCriteria) => {
+  const executeSearch = (nextCriteria, updateHero = true) => {
     const validation = validateRanges(nextCriteria);
     setDateError(validation.dateError);
     setPriceError(validation.priceError);
@@ -176,91 +207,76 @@ export default function SearchPage({ onSelectTrip }) {
 
     setLoading(true);
     setError('');
-    setAppliedCriteria(nextCriteria);
-    setHeroForm(nextCriteria);
+    setAppliedCriteria({ ...nextCriteria });
+    if (updateHero) setHeroForm(nextCriteria);
     setSidebarDraft(nextCriteria);
     syncUrlWithCriteria(nextCriteria);
-
-    try {
-      const res = await tripApi.searchPaged(toApiPayload(nextCriteria));
-      const data = res.data?.data;
-      setPageData({
-        content: data?.content || [],
-        page: data?.page ?? 0,
-        size: data?.size ?? nextCriteria.size,
-        totalElements: data?.totalElements ?? 0,
-        totalPages: data?.totalPages ?? 0,
-        hasNext: Boolean(data?.hasNext),
-        hasPrevious: Boolean(data?.hasPrevious),
-        facets: data?.facets || null,
-      });
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          'Không thể tải kết quả tìm kiếm từ máy chủ. Vui lòng kiểm tra kết nối và thử lại.'
-      );
-    } finally {
-      setLoading(false);
-    }
   };
 
   useEffect(() => {
-    let active = true;
-    const bootstrap = async () => {
-      try {
-        const [optionsRes, pagedRes] = await Promise.all([
-          tripApi.getSearchOptions(),
-          tripApi.searchPaged(toApiPayload(initialCriteria)),
-        ]);
-        if (!active) return;
-        setSearchOptions(optionsRes.data?.data || null);
-        const data = pagedRes.data?.data;
-        setPageData({
-          content: data?.content || [],
-          page: data?.page ?? 0,
-          size: data?.size ?? initialCriteria.size,
-          totalElements: data?.totalElements ?? 0,
-          totalPages: data?.totalPages ?? 0,
-          hasNext: Boolean(data?.hasNext),
-          hasPrevious: Boolean(data?.hasPrevious),
-          facets: data?.facets || null,
-        });
-      } catch (err) {
-        if (!active) return;
+    const controller = new AbortController();
+    tripApi.getSearchOptions({ signal: controller.signal }).then((res) => {
+      if (!controller.signal.aborted) setSearchOptions(res.data?.data || null);
+    }).catch(() => {
+      // City suggestions are optional; search works with typed locations.
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const { dateError, priceError } = validateRanges(appliedCriteria);
+    if (dateError || priceError) return;
+
+    const controller = new AbortController();
+    tripApi.searchPaged(toApiPayload(appliedCriteria), { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) setPageData(res.data?.data || EMPTY_PAGE);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setPageData(EMPTY_PAGE);
         setError(
           err.response?.data?.message ||
-            'Không thể kết nối máy chủ để tải dữ liệu tìm kiếm.'
+            'Không thể tải kết quả tìm kiếm từ máy chủ. Vui lòng kiểm tra kết nối và thử lại.'
         );
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    bootstrap();
-    return () => {
-      active = false;
-    };
-  }, [initialCriteria]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [appliedCriteria]);
+
+  const getHeroCriteria = () => ({
+    ...sidebarDraft,
+    origin: heroForm.origin,
+    destination: heroForm.destination,
+    departureDateFrom: heroForm.departureDateFrom,
+    departureDateTo: heroForm.departureDateTo,
+    vehicleType: heroForm.vehicleType,
+    flightType: heroForm.flightType,
+    flightDateRange: heroForm.flightDateRange,
+    returnDate: heroForm.returnDate,
+    extraLegs: heroForm.extraLegs,
+    keyword: heroForm.keyword,
+    activeLeg: 0,
+    page: 0,
+  });
 
   const handleHeroFieldChange = (field, value) => {
     if (field === 'vehicleType') {
-      const next = {
-        ...appliedCriteria,
-        ...sidebarDraft,
-        ...heroForm,
+      if (value === heroForm.vehicleType) return;
+      executeSearch({
+        ...getHeroCriteria(),
         vehicleType: value,
+        flightType: 'oneway',
+        flightDateRange: value === 'FLIGHT' && Boolean(heroForm.departureDateTo),
         vehicleCode: '',
-        page: 0,
-      };
-      executeSearch(next);
+      });
       return;
     }
 
-    setHeroForm((prev) => {
-      const updated = { ...prev, [field]: value };
-      const { dateError: nextDateErr } = validateRanges(updated);
-      setDateError(nextDateErr);
-      return updated;
-    });
+    setHeroForm({ ...heroForm, [field]: value });
+    setDateError('');
   };
 
   const handleSwapLocations = () => {
@@ -269,36 +285,23 @@ export default function SearchPage({ onSelectTrip }) {
       origin: prev.destination,
       destination: prev.origin,
     }));
+    setDateError('');
   };
 
   const handleHeroSubmit = (e) => {
     e.preventDefault();
-    const merged = {
-      ...appliedCriteria,
-      ...sidebarDraft,
-      origin: heroForm.origin,
-      destination: heroForm.destination,
-      departureDateFrom: heroForm.departureDateFrom,
-      departureDateTo: heroForm.departureDateTo,
-      vehicleType: heroForm.vehicleType,
-      keyword: heroForm.keyword,
-      page: 0,
-    };
-    executeSearch(merged);
+    const criteria = getHeroCriteria();
+    executeSearch(getFlightLegs(criteria).length > 0
+      ? { ...criteria, flightDateRange: false, departureDateTo: '' }
+      : criteria);
   };
 
   const handleSelectPopularRoute = (route) => {
-    const next = {
-      ...appliedCriteria,
-      ...sidebarDraft,
-      ...heroForm,
+    executeSearch({
+      ...getHeroCriteria(),
       origin: route.origin,
       destination: route.destination,
-      departureDateFrom: heroForm.departureDateFrom,
-      departureDateTo: heroForm.departureDateTo,
-      page: 0,
-    };
-    executeSearch(next);
+    });
   };
 
   const handleSidebarDraftChange = (field, value) => {
@@ -323,31 +326,17 @@ export default function SearchPage({ onSelectTrip }) {
   const handlePricePreset = (minPrice, maxPrice) => {
     setPriceError('');
     const next = {
-      ...appliedCriteria,
-      ...heroForm,
       ...sidebarDraft,
       minPrice,
       maxPrice,
       page: 0,
     };
-    executeSearch(next);
+    executeSearch(next, false);
   };
 
   const handleApplySidebarFilters = (e) => {
     e.preventDefault();
-    const next = {
-      ...appliedCriteria,
-      ...heroForm,
-      departureTimeSlots: sidebarDraft.departureTimeSlots,
-      minPrice: sidebarDraft.minPrice,
-      maxPrice: sidebarDraft.maxPrice,
-      seatType: sidebarDraft.seatType,
-      maxDurationMinutes: sidebarDraft.maxDurationMinutes,
-      vehicleCode: sidebarDraft.vehicleCode,
-      includeAllStatuses: sidebarDraft.includeAllStatuses,
-      page: 0,
-    };
-    executeSearch(next);
+    executeSearch({ ...sidebarDraft, page: 0 }, false);
   };
 
   const handleResetSidebarOnly = () => {
@@ -363,7 +352,7 @@ export default function SearchPage({ onSelectTrip }) {
       includeAllStatuses: false,
       page: 0,
     };
-    executeSearch(next);
+    executeSearch(next, false);
   };
 
   const handleResetAll = () => {
@@ -374,15 +363,15 @@ export default function SearchPage({ onSelectTrip }) {
 
   const handleSortChange = (combinedValue) => {
     const [sortBy, sortDir] = combinedValue.split(':');
-    executeSearch({ ...appliedCriteria, sortBy, sortDir, page: 0 });
+    executeSearch({ ...appliedCriteria, sortBy, sortDir, page: 0 }, false);
   };
 
   const handlePageSizeChange = (newSize) => {
-    executeSearch({ ...appliedCriteria, size: Number(newSize), page: 0 });
+    executeSearch({ ...appliedCriteria, size: Number(newSize), page: 0 }, false);
   };
 
   const handlePageChange = (newPage) => {
-    executeSearch({ ...appliedCriteria, page: newPage });
+    executeSearch({ ...appliedCriteria, page: newPage }, false);
   };
 
   const sidebarFilterCount = useMemo(() => {
@@ -396,26 +385,29 @@ export default function SearchPage({ onSelectTrip }) {
     return count;
   }, [appliedCriteria]);
 
+  const resultLegs = validateFlightItinerary(appliedCriteria) ? [] : getFlightLegs(appliedCriteria);
   const activeChips = (() => {
     const chips = [];
-    if (appliedCriteria.origin.trim()) {
+    if (resultLegs.length === 0 && appliedCriteria.origin.trim()) {
       chips.push({
         key: 'origin',
         label: `Đi từ: ${appliedCriteria.origin.trim()}`,
         clear: () => executeSearch({ ...appliedCriteria, origin: '', page: 0 }),
       });
     }
-    if (appliedCriteria.destination.trim()) {
+    if (resultLegs.length === 0 && appliedCriteria.destination.trim()) {
       chips.push({
         key: 'destination',
         label: `Đến: ${appliedCriteria.destination.trim()}`,
         clear: () => executeSearch({ ...appliedCriteria, destination: '', page: 0 }),
       });
     }
-    if (appliedCriteria.departureDateFrom || appliedCriteria.departureDateTo) {
+    if (resultLegs.length === 0 && (appliedCriteria.departureDateFrom || appliedCriteria.departureDateTo)) {
       chips.push({
         key: 'dateRange',
-        label: `Từ ${appliedCriteria.departureDateFrom || '...'} đến ${appliedCriteria.departureDateTo || '...'}`,
+        label: appliedCriteria.vehicleType === 'FLIGHT' && !appliedCriteria.flightDateRange
+          ? `Ngày đi: ${appliedCriteria.departureDateFrom}`
+          : `Từ ${appliedCriteria.departureDateFrom || '...'} đến ${appliedCriteria.departureDateTo || '...'}`,
         clear: () =>
           executeSearch({
             ...appliedCriteria,
@@ -429,7 +421,9 @@ export default function SearchPage({ onSelectTrip }) {
       chips.push({
         key: 'vehicleType',
         label: appliedCriteria.vehicleType === 'FLIGHT' ? 'Máy bay' : 'Xe khách',
-        clear: () => executeSearch({ ...appliedCriteria, vehicleType: '', vehicleCode: '', page: 0 }),
+        clear: () => executeSearch({
+          ...appliedCriteria, vehicleType: '', vehicleCode: '', flightType: 'oneway', activeLeg: 0, page: 0,
+        }),
       });
     }
     if (appliedCriteria.keyword.trim()) {
@@ -544,6 +538,30 @@ export default function SearchPage({ onSelectTrip }) {
         />
 
         <section className="results-column" aria-label="Danh sách chuyến đi phù hợp">
+          {resultLegs.length > 0 && (
+            <div className="itinerary-results">
+              <h2>{FLIGHT_TYPES[appliedCriteria.flightType]}</h2>
+              <div className="itinerary-result-legs" role="group" aria-label="Chọn chặng để xem chuyến bay">
+                {resultLegs.map((leg, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    className="itinerary-result-leg"
+                    aria-pressed={index === appliedCriteria.activeLeg}
+                    onClick={() => {
+                      if (index !== appliedCriteria.activeLeg) {
+                        executeSearch({ ...appliedCriteria, activeLeg: index, page: 0 }, false);
+                      }
+                    }}
+                  >
+                    <span>{getLegLabel(appliedCriteria.flightType, index)}</span>
+                    <strong>{leg.origin.trim()} → {leg.destination.trim()}</strong>
+                    <span>{legDateFormatter.format(new Date(`${leg.date}T00:00:00Z`))}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="results-toolbar">
             <div className="results-summary" role="status" aria-live="polite">
               {loading ? (
@@ -617,7 +635,7 @@ export default function SearchPage({ onSelectTrip }) {
               <button
                 type="button"
                 className="btn-secondary"
-                onClick={() => executeSearch(appliedCriteria)}
+                onClick={() => executeSearch(appliedCriteria, false)}
               >
                 <RefreshCw size={14} aria-hidden="true" /> Thử lại
               </button>
@@ -628,7 +646,9 @@ export default function SearchPage({ onSelectTrip }) {
             <div className="loading">Đang tìm kiếm chuyến đi phù hợp...</div>
           ) : pageData.content.length === 0 && !error ? (
             <div className="search-empty-card">
-              <p>Không tìm thấy chuyến đi nào khớp với bộ lọc hiện tại.</p>
+              <p>{resultLegs.length > 0
+                ? 'Không tìm thấy chuyến bay nào cho chặng này.'
+                : 'Không tìm thấy chuyến đi nào khớp với bộ lọc hiện tại.'}</p>
               <button type="button" className="btn-secondary" onClick={handleResetAll}>
                 Xóa tất cả bộ lọc để xem toàn bộ chuyến đi
               </button>

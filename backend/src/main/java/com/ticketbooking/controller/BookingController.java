@@ -12,7 +12,6 @@ import com.ticketbooking.service.TripSeatService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,13 +19,19 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/bookings")
-@RequiredArgsConstructor
 @Tag(name = "Bookings", description = "Quản lý đơn đặt vé")
 public class BookingController {
 
     private final BookingService bookingService;
     private final TripSeatService tripSeatService;
     private final JwtTokenProvider jwtTokenProvider;
+
+    public BookingController(BookingService bookingService, TripSeatService tripSeatService,
+            JwtTokenProvider jwtTokenProvider) {
+        this.bookingService = bookingService;
+        this.tripSeatService = tripSeatService;
+        this.jwtTokenProvider = jwtTokenProvider;
+    }
 
     @PostMapping("/hold")
     @Operation(summary = "Giữ ghế tạm 10 phút trước khi đặt vé")
