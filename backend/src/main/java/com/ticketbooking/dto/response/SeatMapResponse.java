@@ -11,6 +11,7 @@ public class SeatMapResponse {
     private int rowCount;
     private int colCount;
     private int aisleAfterCol;
+    private int maxSeatsPerBooking;
     private long availableCount;
     private long holdingCount;
     private long bookedCount;

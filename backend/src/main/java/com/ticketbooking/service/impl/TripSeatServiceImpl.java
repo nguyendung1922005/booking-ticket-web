@@ -43,6 +43,8 @@ import java.util.stream.Collectors;
 public class TripSeatServiceImpl implements TripSeatService {
 
     private static final int HOLD_DURATION_MINUTES = 10;
+    /** Số ghế tối đa một tài khoản được giữ cùng lúc trên một chuyến (chống giữ chỗ hàng loạt). */
+    static final int MAX_SEATS_PER_BOOKING = 8;
 
     private final TripSeatRepository tripSeatRepository;
     private final TripRepository tripRepository;
@@ -188,6 +190,7 @@ public class TripSeatServiceImpl implements TripSeatService {
                 .rowCount(rowCount)
                 .colCount(colCount)
                 .aisleAfterCol(aisleAfterCol)
+                .maxSeatsPerBooking(MAX_SEATS_PER_BOOKING)
                 .availableCount(availableCount)
                 .holdingCount(holdingCount)
                 .bookedCount(bookedCount)
@@ -198,6 +201,38 @@ public class TripSeatServiceImpl implements TripSeatService {
                 .serverTime(now)
                 .seats(seatResponses)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TripSeatResponse> suggestSeats(Long tripId, int count, SeatType seatType, String currentUserEmail) {
+        if (count < 1 || count > MAX_SEATS_PER_BOOKING) {
+            throw new BadRequestException("Số ghế cần gợi ý phải từ 1 đến " + MAX_SEATS_PER_BOOKING);
+        }
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi"));
+        if (trip.getStatus() != TripStatus.SCHEDULED) {
+            throw new ConflictException("Chuyến đi đã khởi hành hoặc đã bị hủy, không thể gợi ý ghế");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<TripSeatResponse> seatResponses = tripSeatRepository.findByTripId(tripId).stream()
+                .map(ts -> toResponse(ts, now, currentUserEmail, false))
+                .toList();
+        int colCount = seatResponses.stream()
+                .map(TripSeatResponse::getColIndex)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .map(c -> c + 1)
+                .orElse(0);
+
+        List<TripSeatResponse> suggestion = SeatSuggestionEngine.suggest(
+                seatResponses, count, seatType, resolveAisleAfterCol(colCount));
+        if (suggestion.isEmpty()) {
+            String tier = seatType == SeatType.VIP ? "hạng VIP " : seatType == SeatType.STANDARD ? "hạng phổ thông " : "";
+            throw new BadRequestException("Chuyến đi không còn đủ " + count + " ghế " + tier + "trống để gợi ý");
+        }
+        return suggestion;
     }
 
     @Override
@@ -241,6 +276,10 @@ public class TripSeatServiceImpl implements TripSeatService {
             throw new BadRequestException("Vui lòng chọn ít nhất một ghế");
         }
 
+        if (targetTripSeatIds.size() > MAX_SEATS_PER_BOOKING) {
+            throw new BadRequestException("Mỗi lần chỉ được giữ tối đa " + MAX_SEATS_PER_BOOKING + " ghế");
+        }
+
         // Hết hạn các đơn PENDING quá hạn TRƯỚC khi mở transaction khóa TripSeat (đảm bảo thứ tự khóa Booking -> TripSeat)
         bookingExpirationHelper.expireStaleBookingsForTripSeats(targetTripSeatIds);
 
@@ -272,6 +311,14 @@ public class TripSeatServiceImpl implements TripSeatService {
 
             LocalDateTime now = LocalDateTime.now();
             LocalDateTime holdUntil = now.plusMinutes(HOLD_DURATION_MINUTES);
+
+            long otherActiveHolds = tripSeatRepository.countActiveHoldsByUserOnTripExcluding(
+                    resolvedTripId, userId, now, targetTripSeatIds);
+            if (otherActiveHolds + lockedSeats.size() > MAX_SEATS_PER_BOOKING) {
+                throw new BadRequestException("Bạn đang giữ " + otherActiveHolds + " ghế khác trên chuyến này. "
+                        + "Mỗi tài khoản chỉ được giữ tối đa " + MAX_SEATS_PER_BOOKING
+                        + " ghế, vui lòng hủy bớt ghế đang giữ.");
+            }
 
             Map<Long, Ticket> activeTicketBySeatId = ticketRepository.findActiveByTripSeatIdsWithDetails(targetTripSeatIds)
                     .stream()

@@ -130,6 +130,34 @@ export default function SeatMap({
     return { isSelected, isUnavailable, isMyHold, isOtherHold, isBooked, className: cls, statusText };
   };
 
+  // Di chuyển giữa các ghế bằng phím mũi tên, bỏ qua ô trống và lối đi
+  const ARROW_DELTAS = {
+    ArrowUp: [-1, 0],
+    ArrowDown: [1, 0],
+    ArrowLeft: [0, -1],
+    ArrowRight: [0, 1],
+  };
+  const handleGridKeyDown = (event) => {
+    const delta = ARROW_DELTAS[event.key];
+    if (!delta) return;
+    const current = event.target.closest?.('button[data-row]');
+    if (!current) return;
+    event.preventDefault();
+    let r = Number(current.dataset.row);
+    let c = Number(current.dataset.col);
+    while (true) {
+      r += delta[0];
+      c += delta[1];
+      if (r < 0 || c < 0 || r >= rowCount || c >= colCount) return;
+      if (seatGridMap.has(`${r}-${c}`)) {
+        event.currentTarget
+          .querySelector(`button[data-row="${r}"][data-col="${c}"]`)
+          ?.focus();
+        return;
+      }
+    }
+  };
+
   return (
     <div
       className="seat-grid-scroll"
@@ -151,6 +179,7 @@ export default function SeatMap({
         <div
           className="seat-layout-grid"
           style={{ gridTemplateColumns }}
+          onKeyDown={handleGridKeyDown}
         >
           {/* Header Row */}
           <div className="seat-col-header" aria-hidden="true">Hàng</div>
@@ -218,6 +247,8 @@ export default function SeatMap({
                       <button
                         type="button"
                         className={ui.className}
+                        data-row={rowIdx}
+                        data-col={colIdx}
                         aria-pressed={ui.isUnavailable ? undefined : ui.isSelected}
                         aria-disabled={ui.isUnavailable ? 'true' : undefined}
                         aria-label={ariaLabel}

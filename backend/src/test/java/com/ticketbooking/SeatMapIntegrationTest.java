@@ -462,6 +462,87 @@ class SeatMapIntegrationTest {
                 .andExpect(jsonPath("$.data.extraPrice").value(250000.0));
     }
 
+    @Test
+    void seatSuggestionsReturnAdjacentSeatsAndValidateInput() throws Exception {
+        // VIP: A1 đã đặt nên cặp liền kề cùng phía lối đi rẻ nhất là A3-A4
+        mockMvc.perform(get("/api/trip-seats/trip/7/suggestions").param("count", "2").param("seatType", "VIP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].seatNumber").value("A3"))
+                .andExpect(jsonPath("$.data[1].seatNumber").value("A4"));
+
+        // 3 khách trên máy bay 2-2: buộc vắt qua lối đi, ưu tiên hàng phổ thông rẻ nhất
+        mockMvc.perform(get("/api/trip-seats/trip/7/suggestions").param("count", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].seatNumber").value("C1"))
+                .andExpect(jsonPath("$.data[1].seatNumber").value("C2"))
+                .andExpect(jsonPath("$.data[2].seatNumber").value("C3"));
+
+        mockMvc.perform(get("/api/trip-seats/trip/7/suggestions").param("count", "0"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/trip-seats/trip/7/suggestions").param("count", "9"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/trip-seats/trip/7/suggestions").param("count", "2").param("seatType", "BOGUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+        mockMvc.perform(get("/api/trip-seats/trip/8/suggestions").param("count", "3").param("seatType", "VIP"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/trip-seats/trip/15/suggestions").param("count", "1"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/trip-seats/trip/999999/suggestions").param("count", "1"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void holdIsRejectedWhenUserWouldExceedMaxSeatsPerBooking() throws Exception {
+        String token = jwtTokenProvider.generateToken("user@ticketbooking.vn");
+        mockMvc.perform(get("/api/trip-seats/trip/7/map"))
+                .andExpect(jsonPath("$.data.maxSeatsPerBooking").value(8));
+
+        List<TripSeat> nine = findAvailableSeatsOnTrip(7L, 9);
+        nine.forEach(ts -> tripSeatIdsToReset.add(ts.getId()));
+        List<Long> nineIds = nine.stream().map(TripSeat::getId).toList();
+
+        HoldSeatsRequest tooMany = new HoldSeatsRequest();
+        tooMany.setTripId(7L);
+        tooMany.setTripSeatIds(nineIds);
+        mockMvc.perform(post("/api/trip-seats/hold")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(tooMany)))
+                .andExpect(status().isBadRequest());
+
+        HoldSeatsRequest firstSeven = new HoldSeatsRequest();
+        firstSeven.setTripId(7L);
+        firstSeven.setTripSeatIds(nineIds.subList(0, 7));
+        mockMvc.perform(post("/api/trip-seats/hold")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(firstSeven)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(7));
+
+        // Đang giữ 7 ghế, giữ thêm 2 ghế khác sẽ vượt giới hạn 8
+        HoldSeatsRequest twoMore = new HoldSeatsRequest();
+        twoMore.setTripId(7L);
+        twoMore.setTripSeatIds(nineIds.subList(7, 9));
+        mockMvc.perform(post("/api/trip-seats/hold")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(twoMore)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("tối đa 8")));
+        assertThat(tripSeatRepository.findAllByIds(nineIds.subList(7, 9)))
+                .allMatch(ts -> ts.getStatus() == TripSeatStatus.AVAILABLE);
+
+        // Giữ lại chính các ghế đang giữ (làm mới hold) vẫn hợp lệ, không bị tính trùng
+        mockMvc.perform(post("/api/trip-seats/hold")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(firstSeven)))
+                .andExpect(status().isOk());
+    }
+
     private List<TripSeat> findAvailableSeatsOnTrip(Long tripId, int count) {
         LocalDateTime now = LocalDateTime.now();
         List<TripSeat> seats = tripSeatRepository.findByTripId(tripId).stream()

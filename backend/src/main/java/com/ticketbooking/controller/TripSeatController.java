@@ -4,6 +4,7 @@ import com.ticketbooking.dto.request.HoldSeatsRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.SeatMapResponse;
 import com.ticketbooking.dto.response.TripSeatResponse;
+import com.ticketbooking.model.enums.SeatType;
 import com.ticketbooking.security.JwtTokenProvider;
 import com.ticketbooking.security.SecurityUtils;
 import com.ticketbooking.service.TripSeatService;
@@ -46,6 +47,17 @@ public class TripSeatController {
                         SecurityUtils.getCurrentUserEmail(),
                         SecurityUtils.isCurrentUserAdmin()
                 )
+        ));
+    }
+
+    @GetMapping("/trip/{tripId}/suggestions")
+    @Operation(summary = "Gợi ý nhóm ghế trống liền kề cho N hành khách (có thể lọc theo hạng ghế)")
+    public ResponseEntity<ApiResponse<List<TripSeatResponse>>> suggestSeats(
+            @PathVariable Long tripId,
+            @RequestParam(defaultValue = "1") int count,
+            @RequestParam(required = false) SeatType seatType) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                tripSeatService.suggestSeats(tripId, count, seatType, SecurityUtils.getCurrentUserEmail())
         ));
     }
 

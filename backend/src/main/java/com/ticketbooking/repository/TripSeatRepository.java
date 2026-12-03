@@ -57,6 +57,21 @@ public interface TripSeatRepository extends JpaRepository<TripSeat, Long> {
             @Param("status") TripSeatStatus status
     );
 
+    @Query("""
+        SELECT COUNT(ts) FROM TripSeat ts
+        WHERE ts.trip.id = :tripId
+          AND ts.lockedByUser.id = :userId
+          AND ts.status = com.ticketbooking.model.enums.TripSeatStatus.HOLDING
+          AND (ts.lockedUntil IS NULL OR ts.lockedUntil >= :now)
+          AND ts.id NOT IN :excludedIds
+    """)
+    long countActiveHoldsByUserOnTripExcluding(
+            @Param("tripId") Long tripId,
+            @Param("userId") Long userId,
+            @Param("now") LocalDateTime now,
+            @Param("excludedIds") List<Long> excludedIds
+    );
+
     @Query("SELECT ts FROM TripSeat ts WHERE ts.status = com.ticketbooking.model.enums.TripSeatStatus.HOLDING AND ts.lockedUntil < :now")
     List<TripSeat> findExpiredHolds(@Param("now") LocalDateTime now);
 

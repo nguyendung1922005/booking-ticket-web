@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   LogIn,
   Plane,
   RefreshCw,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -52,11 +53,36 @@ export default function SeatMapPage({
   const [liveNotice, setLiveNotice] = useState('');
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+  const [suggestCount, setSuggestCount] = useState(1);
+  const [suggestType, setSuggestType] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+
+  const selectedRef = useRef([]);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   const tripId = initialTrip?.id;
 
   const applyLoadedPayload = useCallback((payload, restoreSeatIds = []) => {
     const seatsList = payload?.seats || [];
+
+    // Phát hiện ghế đang chọn vừa bị người khác giữ/đặt trong lúc sơ đồ tự làm mới
+    const freshById = new Map(seatsList.map((s) => [s.id, s]));
+    const lostSeats = selectedRef.current.filter((s) => {
+      const fresh = freshById.get(s.id);
+      if (!fresh) return true;
+      return fresh.status === 'BOOKED' || (fresh.status === 'HOLDING' && !fresh.heldByCurrentUser);
+    });
+    if (lostSeats.length > 0) {
+      const lostNumbers = lostSeats.map((s) => s.seatNumber);
+      setConflictState({
+        message: `Ghế ${lostNumbers.join(', ')} vừa được hành khách khác giữ hoặc đặt nên đã bị bỏ khỏi lựa chọn của bạn. Vui lòng chọn ghế khác.`,
+        seatNumbers: lostNumbers,
+      });
+      setLiveNotice(`Ghế ${lostNumbers.join(', ')} không còn trống và đã bị bỏ chọn.`);
+    }
+
     if (payload?.serverTime) {
       const parsedServerMs = new Date(payload.serverTime).getTime();
       if (!Number.isNaN(parsedServerMs)) {
@@ -130,7 +156,8 @@ export default function SeatMapPage({
   useEffect(() => {
     if (!tripId) return undefined;
     const pollId = window.setInterval(() => {
-      if (!submitting) {
+      // Không gọi API khi tab đang ẩn; sẽ đồng bộ lại ngay khi người dùng quay về tab
+      if (!submitting && document.visibilityState === 'visible') {
         loadSeatMap({ silent: true });
       }
     }, 20000);
@@ -154,23 +181,56 @@ export default function SeatMapPage({
     [seats]
   );
 
+  const maxSeats = seatMapData?.maxSeatsPerBooking || 8;
+
   const toggleSeat = (seat) => {
     const canSelect =
       seat.status === 'AVAILABLE' || (seat.status === 'HOLDING' && seat.heldByCurrentUser);
     if (!canSelect) return;
 
     setConflictState({ message: '', seatNumbers: [] });
+    const exists = selected.some((s) => s.id === seat.id);
+    if (!exists && selected.length >= maxSeats) {
+      const msg = `Mỗi lần đặt chỉ được chọn tối đa ${maxSeats} ghế. Hãy bỏ bớt ghế trước khi chọn ghế ${seat.seatNumber}.`;
+      setActionError(msg);
+      setLiveNotice(msg);
+      return;
+    }
+
     setActionError('');
-    setSelected((prev) => {
-      const exists = prev.some((s) => s.id === seat.id);
-      const next = exists ? prev.filter((s) => s.id !== seat.id) : [...prev, seat];
+    const next = exists ? selected.filter((s) => s.id !== seat.id) : [...selected, seat];
+    setSelected(next);
+    setLiveNotice(
+      exists
+        ? `Đã bỏ chọn ghế ${seat.seatNumber}. Đang chọn ${next.length} ghế.`
+        : `Đã chọn ghế ${seat.seatNumber} (${seat.seatType === 'VIP' ? 'Hạng VIP' : 'Phổ thông'}).`
+    );
+  };
+
+  const handleSuggestSeats = async () => {
+    if (!tripId) return;
+    setSuggesting(true);
+    setActionError('');
+    setConflictState({ message: '', seatNumbers: [] });
+    try {
+      const res = await tripSeatApi.suggest(tripId, suggestCount, suggestType || undefined);
+      const suggestedIds = new Set((res.data?.data || []).map((s) => s.id));
+      // Lấy object ghế từ sơ đồ hiện tại để giữ đồng bộ trạng thái hiển thị
+      const suggestedSeats = seats.filter((s) => suggestedIds.has(s.id));
+      if (suggestedSeats.length !== suggestedIds.size) {
+        await loadSeatMap({ silent: true, restoreSeatIds: [...suggestedIds] });
+        setSelected((prev) => prev.filter((s) => suggestedIds.has(s.id)));
+      } else {
+        setSelected(suggestedSeats);
+      }
       setLiveNotice(
-        exists
-          ? `Đã bỏ chọn ghế ${seat.seatNumber}. Đang chọn ${next.length} ghế.`
-          : `Đã chọn ghế ${seat.seatNumber} (${seat.seatType === 'VIP' ? 'Hạng VIP' : 'Phổ thông'}).`
+        `Đã gợi ý ${suggestedIds.size} ghế: ${(res.data?.data || []).map((s) => s.seatNumber).join(', ')}.`
       );
-      return next;
-    });
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Không thể gợi ý ghế lúc này, vui lòng thử lại.');
+    } finally {
+      setSuggesting(false);
+    }
   };
 
   const removeSelectedSeat = (seatId) => {
@@ -582,8 +642,54 @@ export default function SeatMapPage({
               <h2 id="seat-summary-heading" style={{ fontSize: '1.0625rem', fontWeight: 800 }}>
                 Ghế đã chọn
               </h2>
-              <span className="summary-count-pill">{selected.length} ghế</span>
+              <span className="summary-count-pill">
+                {selected.length}/{maxSeats} ghế
+              </span>
             </div>
+
+            {isTripBookable && (
+              <div className="seat-suggest-box" role="group" aria-labelledby="seat-suggest-heading">
+                <div id="seat-suggest-heading" className="seat-suggest-title">
+                  <Sparkles size={15} aria-hidden="true" /> Gợi ý ghế ngồi cạnh nhau
+                </div>
+                <div className="seat-suggest-controls">
+                  <label className="seat-suggest-field">
+                    <span>Số khách</span>
+                    <select
+                      value={suggestCount}
+                      onChange={(e) => setSuggestCount(Number(e.target.value))}
+                      disabled={suggesting || submitting}
+                    >
+                      {Array.from({ length: maxSeats }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="seat-suggest-field">
+                    <span>Hạng ghế</span>
+                    <select
+                      value={suggestType}
+                      onChange={(e) => setSuggestType(e.target.value)}
+                      disabled={suggesting || submitting}
+                    >
+                      <option value="">Bất kỳ</option>
+                      <option value="STANDARD">Phổ thông</option>
+                      <option value="VIP">VIP</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="seat-suggest-btn"
+                    onClick={handleSuggestSeats}
+                    disabled={suggesting || submitting}
+                  >
+                    {suggesting ? 'Đang tìm...' : 'Gợi ý'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {selected.length === 0 ? (
               <div className="summary-empty">

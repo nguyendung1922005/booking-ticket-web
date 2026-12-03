@@ -102,7 +102,7 @@ export default function HoldCountdownBanner({
           <div className="seat-alert-content">
             <AlertCircle size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <div className="seat-alert-title">Không thể giữ ghế</div>
+              <div className="seat-alert-title">Chưa thực hiện được thao tác với ghế</div>
               <div className="seat-alert-desc">{errorMessage}</div>
             </div>
           </div>
