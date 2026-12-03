@@ -1,24 +1,7 @@
-/* ===== TRAVELOKA SEAT MAP WORKSPACE & CABIN ARCHITECTURE ===== */
+/* Chọn ghế, hành khách và thanh toán, cấu hình ghế (admin)
+   Dùng token trong index.css. Chrome yên tĩnh; màu dành cho sơ đồ ghế và tổng tiền. */
 :root {
-  --tvlk-blue: #0194f3;
-  --tvlk-blue-bright: #0a9af2;
-  --tvlk-blue-dark: #0770cd;
-  --tvlk-blue-soft: #ebf5ff;
-  --tvlk-navy: #023e7d;
-  --tvlk-orange: #ff5e1f;
-  --tvlk-orange-hover: #e64e12;
-  --tvlk-green: #00aa5b;
-  --tvlk-green-soft: #e6f7ee;
-  --tvlk-amber: #f59e0b;
-  --tvlk-amber-soft: #fff8e6;
-  --tvlk-red: #d93025;
-  --tvlk-red-soft: #fce8e6;
-  --tvlk-bg: #f7f9fa;
-  --tvlk-surface: #ffffff;
-  --tvlk-text: #03121a;
-  --tvlk-muted: #687176;
-  --tvlk-border: #cdd0d1;
-  --seat-size: 54px;
+  --seat-size: 52px;
 }
 
 @media (pointer: coarse) {
@@ -28,216 +11,291 @@
 }
 
 html {
-  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .seatmap-page {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding-block-end: 5.5rem;
+  gap: 16px;
+  padding-block-end: 88px;
 }
 
-/* ===== STEP HEADER & TRIP SUMMARY BAR ===== */
+/* ===== Đầu trang và các bước ===== */
 .seatmap-topbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 16px 24px;
+  padding-block-end: 8px;
 }
 
 .seatmap-back-group {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .seatmap-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  min-block-size: 44px;
-  padding: 0.5rem 0.9rem;
-  border-radius: 8px;
-  border: 1px solid var(--tvlk-border);
-  background: var(--tvlk-surface);
-  color: var(--tvlk-navy);
-  font-size: 0.875rem;
-  font-weight: 600;
+  gap: 8px;
+  min-block-size: 36px;
+  padding: 0 12px 0 8px;
+  margin-inline-start: -8px;
+  border-radius: var(--r-control);
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .seatmap-back-btn:hover:not(:disabled) {
-  background: var(--tvlk-blue-soft);
-  border-color: var(--tvlk-blue);
+  background: var(--raised);
+  color: var(--text);
+}
+
+.seatmap-back-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .seatmap-title-wrap h1 {
-  font-size: clamp(1.25rem, 1rem + 0.9vw, 1.625rem);
-  font-weight: 800;
-  color: var(--tvlk-text);
+  font-size: clamp(22px, 1.2rem + 0.6vw, 28px);
+  font-weight: 500;
+  color: var(--text);
   line-height: 1.25;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 .seatmap-subtitle {
-  font-size: 0.875rem;
-  color: var(--tvlk-muted);
-  margin-block-start: 0.15rem;
+  font-size: 14px;
+  color: var(--muted);
+  margin-block-start: 4px;
 }
 
 .booking-steps {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 4px 20px;
   list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
 .booking-step {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--tvlk-muted);
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  background: #edf1f4;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.booking-step-num {
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  background: var(--surface);
+  flex-shrink: 0;
 }
 
 .booking-step.done {
-  background: var(--tvlk-green-soft);
-  color: #007a41;
+  color: var(--text-2);
+}
+
+.booking-step.done .booking-step-num {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .booking-step.current {
-  background: var(--tvlk-blue);
-  color: #ffffff;
+  color: var(--text);
+  font-weight: 500;
 }
 
+.booking-step.current .booking-step-num {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+
+/* ===== Dải chuyến đi, kiểu bảng khởi hành ===== */
 .seatmap-trip-banner {
-  background: linear-gradient(135deg, var(--tvlk-navy) 0%, var(--tvlk-blue-dark) 55%, var(--tvlk-blue) 100%);
-  color: #ffffff;
-  border-radius: 14px;
-  padding: 1.125rem 1.35rem;
-  box-shadow: 0 8px 22px rgba(2, 62, 125, 0.18);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 16px 24px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 12px 24px;
 }
 
 .trip-banner-route {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 8px;
+  min-inline-size: 0;
 }
 
 .trip-banner-cities {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.55rem;
-  font-size: 1.125rem;
-  font-weight: 800;
+  gap: 8px 16px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+
+.trip-banner-stop {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.trip-banner-time {
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.trip-banner-arrow {
+  color: var(--muted);
+  flex-shrink: 0;
 }
 
 .trip-banner-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.85rem;
-  font-size: 0.875rem;
-  color: rgba(255, 255, 255, 0.92);
+  gap: 4px 16px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .trip-banner-meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 8px;
+}
+
+.trip-banner-meta-item:first-letter {
+  text-transform: uppercase;
 }
 
 .trip-banner-stats {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.65rem;
+  gap: 8px 20px;
 }
 
 .trip-stat-pill {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 10px;
-  padding: 0.45rem 0.85rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
   display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
-/* ===== ALERTS & COUNTDOWN BANNER ===== */
+.trip-stat-pill .mono {
+  font-size: 15px;
+  color: var(--text);
+}
+
+/* ===== Thông báo và đồng hồ giữ ghế ===== */
 .hold-banner-stack {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
 }
 
 .seat-alert-banner {
-  border-radius: 12px;
-  padding: 0.9rem 1.15rem;
+  border-radius: var(--r-card);
+  padding: 12px 16px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  border: 1px solid transparent;
-}
-
-.seat-alert-banner.conflict {
-  background: var(--tvlk-red-soft);
-  border-color: #f4b6b1;
-  color: #8c1d18;
+  gap: 12px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
 }
 
 .seat-alert-banner.hold-active {
-  background: var(--tvlk-amber-soft);
-  border-color: #fcd34d;
-  color: #7c4400;
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.seat-alert-banner.hold-active > .seat-alert-content > svg {
+  color: var(--accent);
 }
 
 .seat-alert-banner.hold-urgent {
-  background: #fff1ed;
-  border-color: #fda29b;
-  color: #912018;
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 28%, transparent);
 }
 
-.seat-alert-banner.info {
-  background: var(--tvlk-blue-soft);
-  border-color: #b6dcfe;
-  color: var(--tvlk-navy);
+.seat-alert-banner.hold-urgent > .seat-alert-content > svg {
+  color: var(--warning);
+}
+
+.seat-alert-banner.conflict {
+  background: var(--negative-soft);
+  border-color: color-mix(in srgb, var(--negative) 24%, transparent);
+}
+
+.seat-alert-banner.conflict > .seat-alert-content > svg {
+  color: var(--negative);
+}
+
+.seat-alert-banner.info > .seat-alert-content > svg {
+  color: var(--text-2);
 }
 
 .seat-alert-content {
   display: flex;
   align-items: flex-start;
-  gap: 0.65rem;
+  gap: 12px;
   flex: 1 1 260px;
   min-inline-size: 0;
 }
 
+.seat-alert-content > svg {
+  flex-shrink: 0;
+  margin-block-start: 1px;
+}
+
 .seat-alert-title {
-  font-size: 0.9375rem;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .seat-alert-desc {
-  font-size: 0.84375rem;
-  margin-block-start: 0.15rem;
+  font-size: 13px;
+  color: var(--text-2);
+  margin-block-start: 2px;
   text-wrap: pretty;
 }
 
@@ -245,56 +303,88 @@ html {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .countdown-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 1rem;
-  font-weight: 800;
-  padding: 0.35rem 0.7rem;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  color: inherit;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 8px 12px;
+  border-radius: var(--r-control);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}
+
+.seat-alert-banner.hold-urgent .countdown-pill {
+  color: var(--warning);
 }
 
 .btn-banner-outline {
-  min-block-size: 40px;
-  padding: 0.45rem 0.85rem;
-  border-radius: 8px;
-  border: 1px solid currentColor;
-  background: rgba(255, 255, 255, 0.8);
-  color: inherit;
-  font-size: 0.84375rem;
-  font-weight: 700;
+  min-block-size: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 8px;
   cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
 
 .btn-banner-outline:hover:not(:disabled) {
-  background: #ffffff;
+  border-color: var(--control-border);
 }
 
-/* ===== TWO-COLUMN WORKSPACE ===== */
+.btn-banner-outline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ===== Hai cột: sơ đồ và tóm tắt ===== */
 .seatmap-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 370px);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 24px;
   align-items: start;
 }
 
+.seatmap-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-block-size: 320px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.seatmap-loading-shape {
+  inline-size: 120px;
+  block-size: 64px;
+  border-radius: 28px 28px 12px 12px;
+  border: 1px dashed var(--line-strong);
+  background:
+    radial-gradient(circle, var(--raised) 7px, transparent 8px) 0 0 / 24px 20px;
+}
+
 .seatmap-cabin-panel {
-  background: var(--tvlk-surface);
-  border: 1px solid #e2e8ec;
-  border-radius: 16px;
-  padding: 1.25rem;
-  box-shadow: 0 2px 10px rgba(3, 18, 26, 0.07);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  padding: 20px 24px 24px;
   min-inline-size: 0;
   container: cabin / inline-size;
 }
@@ -304,153 +394,164 @@ html {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding-block-end: 1rem;
-  border-block-end: 1px solid #edf1f4;
-  margin-block-end: 1rem;
+  gap: 12px;
+  margin-block-end: 16px;
 }
 
 .cabin-toolbar-title {
-  font-size: 1.0625rem;
-  font-weight: 800;
-  color: var(--tvlk-text);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 8px;
+}
+
+.cabin-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .cabin-filter-pills {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 2px;
+  padding: 2px;
+  background: var(--raised);
+  border-radius: var(--r-control);
 }
 
 .cabin-filter-btn {
-  min-block-size: 38px;
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  border: 1px solid var(--tvlk-border);
-  background: var(--tvlk-surface);
-  color: var(--tvlk-text);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  min-block-size: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 6px;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.cabin-filter-btn .mono {
+  color: var(--muted);
 }
 
 .cabin-filter-btn:hover:not(:disabled) {
-  border-color: var(--tvlk-blue);
-  background: var(--tvlk-blue-soft);
+  color: var(--text);
 }
 
 .cabin-filter-btn[aria-pressed="true"] {
-  background: var(--tvlk-blue);
-  border-color: var(--tvlk-blue);
-  color: #ffffff;
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
 }
 
 .cabin-refresh-btn {
-  min-block-size: 38px;
-  padding: 0.35rem 0.75rem;
-  border-radius: 8px;
-  border: 1px solid var(--tvlk-border);
-  background: var(--tvlk-bg);
-  color: var(--tvlk-navy);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  min-block-size: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 8px;
   cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .cabin-refresh-btn:hover:not(:disabled) {
-  background: var(--tvlk-blue-soft);
-  border-color: var(--tvlk-blue);
+  border-color: var(--control-border);
+  color: var(--text);
 }
 
-/* ===== LEGEND ===== */
+/* ===== Chú thích ===== */
 .seat-legend-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.15rem;
-  padding: 0.75rem 1rem;
-  background: var(--tvlk-bg);
-  border-radius: 10px;
-  border: 1px solid #e6eaed;
-  margin-block-end: 1.125rem;
-  font-size: 0.8125rem;
+  gap: 8px 20px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  margin-block-end: 20px;
+  font-size: 13px;
 }
 
 .seat-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  color: var(--tvlk-text);
-  font-weight: 600;
+  gap: 8px;
+  color: var(--text-2);
 }
 
 .legend-swatch {
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: 20px;
+  block-size: 20px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid transparent;
-  font-size: 11px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
   flex-shrink: 0;
 }
 
-.legend-swatch.standard {
-  background: #ffffff;
-  border-color: #7cc4fa;
-  color: var(--tvlk-blue-dark);
+.legend-swatch svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.legend-swatch.vip,
+.seat-btn.vip {
+  --seat-bg: var(--warning-soft);
+  --seat-border: color-mix(in srgb, var(--warning) 36%, transparent);
 }
 
 .legend-swatch.vip {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border-color: #f59e0b;
-  color: #92400e;
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 36%, transparent);
 }
 
 .legend-swatch.selected {
-  background: var(--tvlk-blue);
-  border-color: var(--tvlk-navy);
+  background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 
 .legend-swatch.my-hold {
-  background: #fef3c7;
-  border-color: #d97706;
-  color: #92400e;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .legend-swatch.other-hold {
-  background: #ffedd5;
-  border-color: #fb923c;
-  color: #9a3412;
+  background: var(--raised);
+  border-color: var(--line-strong);
+  color: var(--muted);
 }
 
 .legend-swatch.booked {
-  background: repeating-linear-gradient(
-    -45deg,
-    #e2e8f0,
-    #e2e8f0 4px,
-    #cbd5e1 4px,
-    #cbd5e1 8px
-  );
-  border-color: #94a3b8;
-  color: #475569;
+  background: repeating-linear-gradient(-45deg, var(--raised) 0 3px, #dde1e7 3px 6px);
+  border-color: var(--line-strong);
 }
 
-/* ===== VEHICLE SHELL (FLIGHT CABIN VS BUS DECK) ===== */
+/* ===== Thân xe / khoang máy bay ===== */
 .seat-grid-scroll {
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  padding-block: 0.25rem 0.5rem;
+  padding-block: 4px 8px;
   display: flex;
   justify-content: center;
 }
@@ -460,15 +561,16 @@ html {
   flex-direction: column;
   align-items: center;
   min-inline-size: max-content;
-  background: linear-gradient(180deg, #f1f6fb 0%, #f9fbfd 100%);
-  border: 2px solid #d5e2ee;
-  border-radius: 28px 28px 18px 18px;
-  padding: 1.15rem 1.5rem 1.35rem;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 32px 32px 16px 16px;
+  padding: 16px 24px 20px;
   position: relative;
 }
 
 .vehicle-shell.flight {
-  border-radius: 56px 56px 24px 24px;
+  border-radius: 64px 64px 20px 20px;
+  padding-block-start: 28px;
 }
 
 .vehicle-front-deck {
@@ -476,31 +578,25 @@ html {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 0.9rem;
-  margin-block-end: 0.9rem;
-  background: #ffffff;
-  border: 1px solid #d7e3ee;
-  border-radius: 14px;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--tvlk-navy);
+  gap: 12px;
+  padding-block-end: 12px;
+  margin-block-end: 16px;
+  border-block-end: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .vehicle-front-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 8px;
 }
 
 .vehicle-door-tag {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--tvlk-muted);
-  background: var(--tvlk-bg);
-  padding: 0.2rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid #e2e8ec;
+  font-size: 12px;
+  color: var(--muted);
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--line-strong);
 }
 
 .seat-layout-grid {
@@ -511,28 +607,26 @@ html {
 }
 
 .seat-col-header {
-  font-size: 0.75rem;
-  font-weight: 800;
-  color: var(--tvlk-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding-block-end: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  padding-block-end: 4px;
 }
 
 .seat-col-header.aisle-hdr {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: #8b959e;
+  font-family: var(--font-sans);
+  font-size: 11px;
   white-space: nowrap;
 }
 
 .seat-row-label {
-  font-size: 0.75rem;
-  font-weight: 800;
-  color: var(--tvlk-navy);
-  min-inline-size: 28px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
+  min-inline-size: 24px;
   text-align: center;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .seat-aisle-cell {
@@ -541,140 +635,138 @@ html {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #b7c2cc;
-  font-size: 0.6875rem;
+  color: var(--muted);
+  font-size: 11px;
   user-select: none;
 }
 
 .seat-aisle-line {
-  inline-size: 2px;
-  block-size: 70%;
-  background: repeating-linear-gradient(
-    to bottom,
-    #cbd5e1 0,
-    #cbd5e1 4px,
-    transparent 4px,
-    transparent 8px
-  );
+  inline-size: 1px;
+  block-size: 60%;
+  background: repeating-linear-gradient(to bottom, var(--line-strong) 0 4px, transparent 4px 8px);
 }
 
-/* ===== SEAT BUTTON STATES ===== */
+/* ===== Ghế ===== */
 .seat-btn {
+  --seat-bg: var(--surface);
+  --seat-border: var(--line-strong);
   min-inline-size: var(--seat-size);
   min-block-size: var(--seat-size);
-  padding: 4px 5px;
-  border-radius: 10px 10px 7px 7px;
-  border: 2px solid #7cc4fa;
-  background: #ffffff;
-  color: var(--tvlk-text);
+  padding: 4px;
+  border-radius: 10px 10px 6px 6px;
+  border: 1px solid var(--seat-border);
+  background: var(--seat-bg);
+  color: var(--text);
+  font: inherit;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   cursor: pointer;
   position: relative;
-  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
-  box-shadow: 0 2px 0 #cfe6fa;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease);
 }
 
-.seat-btn::after {
+/* Tựa lưng: một vạch mảnh ở mép trên của ghế */
+.seat-btn::before {
   content: "";
   position: absolute;
-  inset-inline: 8px;
-  inset-block-end: -2px;
-  block-size: 4px;
-  border-radius: 0 0 4px 4px;
+  inset-inline: 10px;
+  inset-block-start: 4px;
+  block-size: 2px;
+  border-radius: 2px;
   background: currentColor;
-  opacity: 0.22;
+  opacity: 0.14;
 }
 
 .seat-btn:focus-visible {
-  outline: 3px solid var(--tvlk-blue-dark);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   z-index: 2;
 }
 
 .seat-btn.available:hover:not(:disabled):not([aria-disabled="true"]) {
-  border-color: var(--tvlk-blue);
-  background: var(--tvlk-blue-soft);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 10px rgba(1, 148, 243, 0.2);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .seat-btn.vip {
-  background: linear-gradient(180deg, #fffdf4 0%, #fef3c7 100%);
-  border-color: #f59e0b;
-  color: #78350f;
-  box-shadow: 0 2px 0 #fde68a;
+  color: color-mix(in srgb, var(--warning) 70%, var(--text));
 }
 
-.seat-btn.vip:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: #fde68a;
-  border-color: #d97706;
-}
-
-.seat-btn.selected {
-  background: var(--tvlk-blue);
-  border-color: var(--tvlk-navy);
-  color: #ffffff;
-  transform: translateY(-2px);
-  box-shadow: 0 5px 12px rgba(1, 148, 243, 0.34);
+.seat-btn.vip.available:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+  border-color: var(--warning);
 }
 
 .seat-btn.my-hold {
-  background: linear-gradient(180deg, #fffbeb 0%, #fde68a 100%);
-  border-color: #d97706;
-  color: #78350f;
-  box-shadow: 0 3px 8px rgba(217, 119, 6, 0.24);
+  --seat-bg: var(--accent-soft);
+  --seat-border: var(--accent);
+  color: var(--accent-hover);
 }
 
+.seat-btn.selected,
 .seat-btn.my-hold.selected {
-  background: var(--tvlk-amber);
-  border-color: #92400e;
+  --seat-bg: var(--accent);
+  --seat-border: var(--accent);
   color: #ffffff;
 }
 
+.seat-btn.selected::before {
+  opacity: 0.4;
+}
+
+.seat-btn.selected.available:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
 .seat-btn.other-hold {
-  background: #ffedd5;
-  border-color: #fb923c;
-  color: #9a3412;
+  --seat-bg: var(--raised);
+  --seat-border: var(--line);
+  color: var(--muted);
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 .seat-btn.booked {
-  background: repeating-linear-gradient(
-    -45deg,
-    #e2e8f0,
-    #e2e8f0 5px,
-    #cbd5e1 5px,
-    #cbd5e1 10px
-  );
-  border-color: #94a3b8;
-  color: #475569;
+  background: repeating-linear-gradient(-45deg, var(--raised) 0 4px, #e3e6eb 4px 8px);
+  border-color: var(--line);
+  color: var(--muted);
   cursor: not-allowed;
-  box-shadow: none;
+}
+
+.seat-btn.booked .seat-btn-num {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
 }
 
 .seat-btn.dimmed {
-  opacity: 0.38;
+  opacity: 0.32;
 }
 
 .seat-btn-top {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 0.75rem;
-  font-weight: 800;
   line-height: 1;
 }
 
+.seat-btn-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .seat-btn-sub {
-  font-size: 0.625rem;
-  font-weight: 700;
+  font-size: 11px;
   line-height: 1;
-  opacity: 0.92;
+  opacity: 0.8;
 }
 
 .seat-empty-slot {
@@ -684,132 +776,131 @@ html {
 
 .vehicle-rear-deck {
   inline-size: 100%;
-  margin-block-start: 0.9rem;
-  padding-block-start: 0.6rem;
-  border-block-start: 1px dashed #cbd5e1;
+  margin-block-start: 16px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
   display: flex;
-  justify-content: space-between;
-  font-size: 0.75rem;
-  color: var(--tvlk-muted);
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-/* ===== RIGHT COLUMN: STICKY SUMMARY PANEL ===== */
+/* ===== Cột tóm tắt, có đường xé vé ===== */
 .seatmap-summary-panel {
-  background: var(--tvlk-surface);
-  border: 1px solid #e2e8ec;
-  border-radius: 16px;
-  padding: 1.25rem;
-  box-shadow: 0 4px 16px rgba(3, 18, 26, 0.08);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
   position: sticky;
-  top: 72px;
+  top: 84px;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 16px;
 }
 
 .summary-heading {
-  font-size: 1.0625rem;
-  font-weight: 800;
-  color: var(--tvlk-text);
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding-block-end: 0.75rem;
-  border-block-end: 1px solid #edf1f4;
+  gap: 8px;
+}
+
+.summary-heading h2 {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  margin: 0;
 }
 
 .summary-count-pill {
-  background: var(--tvlk-blue-soft);
-  color: var(--tvlk-blue-dark);
-  font-size: 0.75rem;
-  font-weight: 800;
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .seat-suggest-box {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.85rem;
-  border-radius: 12px;
-  background: var(--tvlk-blue-soft);
-  border: 1px solid #cfe6fb;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-control);
+  background: var(--raised);
 }
 
 .seat-suggest-title {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--tvlk-navy);
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
 }
 
 .seat-suggest-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.5rem;
+  gap: 8px;
 }
 
 .seat-suggest-field {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--tvlk-muted);
-  flex: 1 1 5.5rem;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  flex: 1 1 88px;
 }
 
 .seat-suggest-field select {
-  min-block-size: 38px;
-  padding: 0.3rem 0.5rem;
-  border-radius: 8px;
-  border: 1px solid var(--tvlk-border);
-  background: var(--tvlk-surface);
-  color: var(--tvlk-text);
-  font-size: 0.875rem;
+  min-block-size: 36px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
 }
 
 .seat-suggest-btn {
-  min-block-size: 38px;
-  padding: 0.35rem 0.9rem;
-  border-radius: 8px;
-  border: none;
-  background: var(--tvlk-blue);
-  color: #ffffff;
-  font-size: 0.875rem;
-  font-weight: 700;
+  min-block-size: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease);
 }
 
 .seat-suggest-btn:hover:not(:disabled) {
-  background: var(--tvlk-blue-dark);
+  border-color: var(--control-border);
 }
 
 .seat-suggest-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .summary-empty {
-  padding: 1.25rem 0.75rem;
+  padding: 20px 12px;
   text-align: center;
-  color: var(--tvlk-muted);
-  font-size: 0.875rem;
-  background: var(--tvlk-bg);
-  border-radius: 10px;
-  border: 1px dashed var(--tvlk-border);
+  color: var(--muted);
+  font-size: 13px;
+  border-radius: var(--r-control);
+  border: 1px dashed var(--line-strong);
 }
 
 .selected-seat-list {
   list-style: none;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
   max-block-size: 280px;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -820,61 +911,64 @@ html {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0.65rem 0.75rem;
-  background: var(--tvlk-bg);
-  border: 1px solid #e2e8ec;
-  border-radius: 10px;
+  gap: 12px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+
+.selected-seat-row:last-child {
+  border-block-end: 0;
 }
 
 .selected-seat-info {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 2px;
   min-inline-size: 0;
 }
 
 .selected-seat-code {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.9375rem;
-  font-weight: 800;
-  color: var(--tvlk-text);
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
 }
 
 .seat-tier-chip {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 400;
+  padding: 1px 6px;
+  border-radius: var(--r-tag);
+  background: var(--raised);
+  color: var(--text-2);
 }
 
 .seat-tier-chip.VIP {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .seat-tier-chip.STANDARD {
-  background: var(--tvlk-blue-soft);
-  color: var(--tvlk-blue-dark);
+  background: var(--raised);
+  color: var(--text-2);
 }
 
 .selected-seat-sub {
-  font-size: 0.75rem;
-  color: var(--tvlk-muted);
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .selected-seat-price-col {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 4px;
 }
 
 .selected-seat-price {
-  font-size: 0.9375rem;
-  font-weight: 800;
-  color: var(--tvlk-navy);
+  font-size: 14px;
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -882,172 +976,225 @@ html {
   min-inline-size: 32px;
   min-block-size: 32px;
   border-radius: 6px;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
-  color: var(--tvlk-muted);
+  color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .seat-remove-btn:hover:not(:disabled) {
-  background: var(--tvlk-red-soft);
-  color: var(--tvlk-red);
+  background: var(--negative-soft);
+  color: var(--negative);
 }
 
 .summary-price-breakdown {
-  border-block-start: 1px dashed #d7dfe4;
-  padding-block-start: 0.875rem;
+  position: relative;
+  border-block-start: 1px dashed var(--line-strong);
+  padding-block-start: 16px;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  font-size: 0.875rem;
+  gap: 8px;
+  font-size: 14px;
+}
+
+/* Hai khấc nửa tròn ở hai mép panel, như cuống vé giấy */
+.summary-price-breakdown::before,
+.summary-price-breakdown::after {
+  content: "";
+  position: absolute;
+  inset-block-start: -9px;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.summary-price-breakdown::before {
+  inset-inline-start: -29px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.summary-price-breakdown::after {
+  inset-inline-end: -29px;
+  clip-path: inset(0 50% 0 0);
 }
 
 .price-line {
   display: flex;
   justify-content: space-between;
-  color: var(--tvlk-muted);
+  gap: 12px;
+  color: var(--text-2);
+}
+
+.price-line .mono {
+  color: var(--text);
 }
 
 .price-line.total {
-  margin-block-start: 0.35rem;
-  padding-block-start: 0.55rem;
-  border-block-start: 1px solid #e6eaed;
-  font-size: 1.0625rem;
-  font-weight: 800;
-  color: var(--tvlk-text);
+  margin-block-start: 4px;
+  align-items: baseline;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
 }
 
 .price-line.total .total-amount {
-  color: var(--tvlk-orange);
-  font-size: 1.25rem;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .btn-seatmap-cta {
   inline-size: 100%;
   min-block-size: 48px;
-  background: var(--tvlk-orange);
+  padding: 0 16px;
+  background: var(--accent);
   color: #ffffff;
   border: none;
-  border-radius: 10px;
-  font-size: 1rem;
-  font-weight: 700;
+  border-radius: var(--r-control);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 8px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background-color var(--t-fast) var(--ease);
 }
 
 .btn-seatmap-cta:hover:not(:disabled) {
-  background: var(--tvlk-orange-hover);
+  background: var(--accent-hover);
 }
 
 .btn-seatmap-cta:disabled {
-  background: #cbd5e1;
-  color: #475569;
+  background: var(--raised);
+  color: var(--muted);
   cursor: not-allowed;
 }
 
 .btn-seatmap-secondary {
   inline-size: 100%;
-  min-block-size: 42px;
-  background: var(--tvlk-surface);
-  color: var(--tvlk-red);
-  border: 1px solid #f4b6b1;
-  border-radius: 10px;
-  font-size: 0.875rem;
-  font-weight: 700;
+  min-block-size: 40px;
+  background: var(--surface);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 8px;
   cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .btn-seatmap-secondary:hover:not(:disabled) {
-  background: var(--tvlk-red-soft);
+  border-color: var(--control-border);
+  color: var(--text);
+}
+
+.btn-seatmap-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .summary-hold-note {
-  font-size: 0.78125rem;
-  color: var(--tvlk-muted);
+  font-size: 12px;
+  color: var(--muted);
   display: flex;
   align-items: flex-start;
-  gap: 0.4rem;
-  line-height: 1.45;
+  gap: 8px;
+  line-height: 1.5;
 }
 
-/* ===== MOBILE STICKY FOOTER BAR ===== */
+.summary-hold-note svg {
+  flex-shrink: 0;
+  margin-block-start: 1px;
+}
+
+/* ===== Thanh dưới trên di động ===== */
 .seatmap-mobile-bar {
   display: none;
 }
 
-/* ===== ADMIN SEAT CONFIGURATOR ===== */
+/* ===== Cấu hình ghế (admin) ===== */
 .admin-seat-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-  gap: 1.5rem;
+  gap: 24px;
   align-items: start;
 }
 
 .admin-seat-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 12px;
   align-items: end;
-  background: var(--tvlk-surface);
-  padding: 1rem 1.15rem;
-  border-radius: 12px;
-  border: 1px solid #e2e8ec;
-  margin-block-end: 1.25rem;
+  background: var(--surface);
+  padding: 16px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  margin-block-end: 20px;
 }
 
 .admin-control-field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 4px;
   flex: 1 1 220px;
 }
 
 .admin-control-field label {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--tvlk-navy);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
 }
 
 .admin-control-field select,
 .admin-control-field input {
-  min-block-size: 44px;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--tvlk-border);
-  border-radius: 8px;
-  font-size: 0.9375rem;
+  min-block-size: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
 }
 
 .admin-seat-editor {
-  background: var(--tvlk-surface);
-  border: 1px solid #e2e8ec;
-  border-radius: 14px;
-  padding: 1.25rem;
-  box-shadow: 0 2px 10px rgba(3, 18, 26, 0.06);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 16px;
 }
 
 .seatmap-page :is(button, input, select, [tabindex]):focus-visible,
 .admin-seat-workspace :is(button, input, select, [tabindex]):focus-visible {
-  outline: 3px solid var(--tvlk-blue-dark);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 @container cabin (inline-size < 430px) {
   .vehicle-shell {
-    padding: 0.85rem 0.75rem 1rem;
+    --seat-size: 48px;
+    padding: 12px 12px 16px;
+  }
+
+  .seat-layout-grid {
+    gap: 6px;
   }
 }
 
@@ -1061,235 +1208,287 @@ html {
     position: static;
   }
 
+  .seatmap-cabin-panel {
+    padding: 16px;
+  }
+
   .seatmap-mobile-bar {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 90;
-    background: var(--tvlk-surface);
-    border-top: 1px solid #d7dfe4;
-    box-shadow: 0 -6px 20px rgba(3, 18, 26, 0.12);
-    padding: 0.75rem 1rem;
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
-    padding-left: max(1rem, env(safe-area-inset-left, 0px));
-    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--line-strong);
+    padding: 12px 16px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 12px;
   }
 
   .mobile-bar-summary {
     display: flex;
     flex-direction: column;
+    gap: 2px;
     min-inline-size: 0;
   }
 
   .mobile-bar-seats {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--tvlk-navy);
+    font-size: 13px;
+    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .mobile-bar-total {
-    font-size: 1rem;
-    font-weight: 800;
-    color: var(--tvlk-orange);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text);
   }
 
   .mobile-bar-cta {
-    min-block-size: 46px;
-    padding: 0.65rem 1.15rem;
-    background: var(--tvlk-orange);
+    min-block-size: 44px;
+    padding: 0 16px;
+    background: var(--accent);
     color: #ffffff;
     border: none;
-    border-radius: 10px;
-    font-size: 0.9375rem;
-    font-weight: 700;
+    border-radius: var(--r-control);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
   }
 
   .mobile-bar-cta:disabled {
-    background: #cbd5e1;
-    color: #475569;
+    background: var(--raised);
+    color: var(--muted);
     cursor: not-allowed;
+  }
+
+  .seatmap-trip-banner {
+    padding: 16px;
+  }
+
+  .trip-banner-time {
+    font-size: 22px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .seat-btn,
   .seatmap-back-btn,
-  .btn-seatmap-cta {
+  .btn-seatmap-cta,
+  .cabin-filter-btn {
     transition: none;
-  }
-
-  .seat-btn.available:hover:not(:disabled):not([aria-disabled="true"]),
-  .seat-btn.selected {
-    transform: none;
   }
 }
 
-/* ===== CHECKOUT & ANTI DOUBLE-SUBMIT WORKSPACE ===== */
+/* ===== Hành khách và thanh toán ===== */
 .checkout-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 370px);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 24px;
   align-items: start;
 }
 
 .checkout-main-col {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 16px;
   min-inline-size: 0;
 }
 
 .checkout-card {
-  background: var(--tvlk-surface);
-  border: 1px solid #e2e8ec;
-  border-radius: 14px;
-  padding: 1.25rem;
-  box-shadow: 0 2px 10px rgba(3, 18, 26, 0.06);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 20px 24px 24px;
+  margin: 0;
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 16px;
 }
 
+/* legend nằm trong luồng, không vắt qua viền */
 .checkout-legend {
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--tvlk-navy);
-  padding-inline: 0.35rem;
+  float: left;
+  inline-size: 100%;
+  padding: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.checkout-legend + * {
+  clear: both;
+}
+
+.checkout-legend-seat {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .checkout-field-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 16px;
 }
 
 .checkout-field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 6px;
 }
 
 .checkout-field label {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--tvlk-text);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.field-required {
+  color: var(--negative);
+  font-weight: 400;
 }
 
 .field-hint {
-  font-size: 0.78125rem;
-  color: var(--tvlk-muted);
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .checkout-field input {
   font: inherit;
-  font-size: max(1rem, 1em);
+  font-size: max(16px, 1em);
   min-block-size: 48px;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid #8a949e;
-  border-radius: 8px;
-  background: var(--tvlk-surface);
-  color: var(--tvlk-text);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+
+.checkout-field input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.checkout-field input:hover:not(:disabled) {
+  border-color: var(--text-2);
+}
+
+.checkout-field input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.checkout-field input:disabled {
+  background: var(--raised);
+  color: var(--text-2);
 }
 
 .checkout-field input:user-invalid,
 .checkout-field input[aria-invalid="true"] {
-  border-color: var(--tvlk-red);
-  background-color: var(--tvlk-red-soft);
+  border-color: var(--negative);
 }
 
-.checkout-field input:user-valid {
-  border-color: var(--tvlk-green);
-}
-
-.field-error-text {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--tvlk-red);
-  margin-block-start: 0.15rem;
+.checkout-field input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px var(--negative-soft);
 }
 
 .payment-method-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
 }
 
 .payment-radio-card {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--tvlk-border);
-  border-radius: 10px;
-  background: var(--tvlk-bg);
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
   cursor: pointer;
-  min-block-size: 52px;
+  min-block-size: 56px;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.payment-radio-card:hover {
+  border-color: var(--control-border);
 }
 
 .payment-radio-card.active {
-  border-color: var(--tvlk-blue);
-  background: var(--tvlk-blue-soft);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .payment-radio-card input[type="radio"] {
-  accent-color: var(--tvlk-blue);
-  inline-size: 18px;
-  block-size: 18px;
-  margin-block-start: 2px;
+  accent-color: var(--accent);
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 2px 0 0;
   flex-shrink: 0;
 }
 
 .payment-radio-title {
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: var(--tvlk-text);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
 }
 
 .payment-radio-desc {
-  font-size: 0.8125rem;
-  color: var(--tvlk-muted);
+  font-size: 12px;
+  color: var(--muted);
+  margin-block-start: 2px;
 }
 
 .idempotency-chip {
   display: flex;
   align-items: flex-start;
-  gap: 0.45rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 8px;
-  background: var(--tvlk-blue-soft);
-  color: var(--tvlk-navy);
-  font-size: 0.78125rem;
-  line-height: 1.4;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.idempotency-chip svg {
+  flex-shrink: 0;
+  margin-block-start: 1px;
 }
 
 .idempotency-chip code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text-2);
 }
 
-/* ===== NATIVE CONFIRMATION MODAL DIALOG ===== */
+/* ===== Hộp thoại xác nhận ===== */
 dialog.booking-dialog {
   margin: auto;
-  border: 1px solid #d7dfe4;
-  border-radius: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
   padding: 0;
-  max-inline-size: 460px;
-  inline-size: calc(100% - 2rem);
-  box-shadow: 0 16px 40px rgba(3, 18, 26, 0.24);
+  max-inline-size: 440px;
+  inline-size: calc(100% - 32px);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
 }
 
 dialog.booking-dialog:modal {
@@ -1297,40 +1496,44 @@ dialog.booking-dialog:modal {
 }
 
 dialog.booking-dialog::backdrop {
-  background: rgba(3, 18, 26, 0.55);
+  background: rgba(17, 24, 39, 0.48);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
 .booking-dialog-body {
-  padding: 1.35rem;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 12px;
 }
 
 .booking-dialog-title {
-  font-size: 1.125rem;
-  font-weight: 800;
-  color: var(--tvlk-text);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--text);
 }
 
 .booking-dialog-desc {
-  font-size: 0.9375rem;
-  color: var(--tvlk-muted);
+  font-size: 14px;
+  color: var(--text-2);
   line-height: 1.5;
 }
 
 .booking-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.65rem;
-  margin-block-start: 0.35rem;
+  gap: 8px;
+  margin-block-start: 8px;
 }
 
 @media (max-width: 960px) {
   .checkout-workspace,
   .checkout-field-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .checkout-card {
+    padding: 16px;
   }
 }

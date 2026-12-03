@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Bus, Check, Clock, Crown, Lock, Plane, ShieldCheck, X } from 'lucide-react';
+import { Bus, Check, Clock, Lock, Plane } from 'lucide-react';
 
 function resolveColumnLabels(seats, colCount) {
   const labels = Array.from({ length: colCount }, (_, c) => String(c + 1));
@@ -168,11 +168,11 @@ export default function SeatMap({
       <div className={`vehicle-shell ${isFlight ? 'flight' : 'bus'}`}>
         <div className="vehicle-front-deck">
           <span className="vehicle-front-badge">
-            {isFlight ? <Plane size={16} aria-hidden="true" /> : <Bus size={16} aria-hidden="true" />}
-            {isFlight ? 'Khoang lái & Đầu máy bay' : 'Đầu xe & Vị trí tài xế'}
+            {isFlight ? <Plane size={16} strokeWidth={1.5} aria-hidden="true" /> : <Bus size={16} strokeWidth={1.5} aria-hidden="true" />}
+            {isFlight ? 'Đầu máy bay' : 'Đầu xe'}
           </span>
           <span className="vehicle-door-tag">
-            {isFlight ? 'Cửa lên máy bay' : 'Cửa lên xe'}
+            Cửa lên
           </span>
         </div>
 
@@ -234,11 +234,9 @@ export default function SeatMap({
                       : `Ghế ${seat.seatNumber}, ${tierLabel}, giá ${effectivePrice.toLocaleString('vi-VN')} đồng, ${ui.statusText}`;
 
                   let icon = null;
-                  if (ui.isBooked) icon = <X size={11} aria-hidden="true" />;
-                  else if (ui.isOtherHold) icon = <Lock size={11} aria-hidden="true" />;
-                  else if (ui.isMyHold) icon = <Clock size={11} aria-hidden="true" />;
-                  else if (ui.isSelected) icon = <Check size={11} aria-hidden="true" />;
-                  else if (seat.seatType === 'VIP') icon = <Crown size={11} aria-hidden="true" />;
+                  if (ui.isOtherHold) icon = <Lock size={12} strokeWidth={2} aria-hidden="true" />;
+                  else if (ui.isMyHold) icon = <Clock size={12} strokeWidth={2} aria-hidden="true" />;
+                  else if (ui.isSelected) icon = <Check size={12} strokeWidth={2} aria-hidden="true" />;
 
                   const compactExtra = formatCompactPrice(seat.extraPrice);
 
@@ -259,18 +257,18 @@ export default function SeatMap({
                         }}
                       >
                         <span className="seat-btn-top">
+                          <span className="seat-btn-num">{seat.seatNumber}</span>
                           {icon}
-                          <span>{seat.seatNumber}</span>
                         </span>
-                        <span className="seat-btn-sub">
-                          {ui.isBooked
-                            ? 'Đã đặt'
-                            : ui.isOtherHold
-                              ? 'Đang giữ'
-                              : ui.isMyHold
-                                ? 'Của bạn'
+                        {mode !== 'booking' && (
+                          <span className="seat-btn-sub">
+                            {ui.isBooked
+                              ? 'Đã đặt'
+                              : ui.isOtherHold
+                                ? 'Đang giữ'
                                 : compactExtra || (seat.seatType === 'VIP' ? 'VIP' : 'Thường')}
-                        </span>
+                          </span>
+                        )}
                       </button>
                       {aisleNode}
                     </Fragment>
@@ -282,10 +280,7 @@ export default function SeatMap({
         </div>
 
         <div className="vehicle-rear-deck">
-          <span>{isFlight ? 'Lối thoát hiểm phía sau' : 'Cuối xe'}</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-            <ShieldCheck size={13} aria-hidden="true" /> Khóa ghế an toàn 10 phút
-          </span>
+          <span>{isFlight ? 'Cuối khoang' : 'Cuối xe'}</span>
         </div>
       </div>
     </div>

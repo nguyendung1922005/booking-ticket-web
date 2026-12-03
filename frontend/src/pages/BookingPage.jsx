@@ -1,18 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  Bus,
-  Check,
-  CheckCircle2,
-  Clock,
-  CreditCard,
-  Plane,
-  ShieldCheck,
-  XCircle,
-} from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
 import { bookingApi, paymentApi } from '../api/bookingApi';
+import TripSummaryBar from '../components/TripSummaryBar';
+import BookingSteps from '../components/BookingSteps';
 import '../styles/seatmap.css';
 
 function formatCountdown(seconds) {
@@ -43,10 +33,13 @@ function validatePassengerField(field, value) {
 }
 
 const PAYMENT_METHODS = [
-  { value: 'MANUAL', label: 'Thanh toán trực tiếp / Test (MANUAL)', desc: 'Xác nhận ngay trong hệ thống' },
-  { value: 'VNPAY', label: 'Ví / Cổng VNPay', desc: 'Thanh toán qua QR / Thẻ nội địa' },
-  { value: 'MOMO', label: 'Ví điện tử MoMo', desc: 'Xác nhận nhanh qua ứng dụng MoMo' },
+  { value: 'MANUAL', label: 'Thanh toán trực tiếp', desc: 'Xác nhận ngay trong hệ thống, dùng khi chạy thử' },
+  { value: 'VNPAY', label: 'VNPay', desc: 'Quét mã QR hoặc thẻ nội địa' },
+  { value: 'MOMO', label: 'Ví MoMo', desc: 'Xác nhận trong ứng dụng MoMo' },
 ];
+
+const formatVnd = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
+const tierLabel = (type) => (type === 'VIP' ? 'VIP' : 'Phổ thông');
 
 export default function BookingPage({
   trip,
@@ -137,16 +130,16 @@ export default function BookingPage({
       <div className="page seatmap-page">
         <div className="seat-alert-banner conflict" role="alert">
           <div className="seat-alert-content">
-            <AlertTriangle size={20} aria-hidden="true" />
+            <AlertTriangle size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
-              <div className="seat-alert-title">Chưa có ghế được giữ cho bước thanh toán</div>
+              <div className="seat-alert-title">Chưa có ghế nào được giữ</div>
               <div className="seat-alert-desc">
-                Vui lòng chọn chuyến đi và giữ ghế trên sơ đồ trước khi nhập thông tin hành khách.
+                Chọn chuyến và giữ ghế trên sơ đồ trước khi nhập thông tin hành khách
               </div>
             </div>
           </div>
           <button type="button" className="btn-banner-outline" onClick={onBack}>
-            <ArrowLeft size={14} aria-hidden="true" /> Quay lại sơ đồ ghế
+            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" /> Quay lại sơ đồ ghế
           </button>
         </div>
       </div>
@@ -281,65 +274,34 @@ export default function BookingPage({
         return sum + price;
       }, 0);
 
-  const isFlight = trip.vehicleType === 'FLIGHT';
-
   return (
     <div className="page seatmap-page">
       <div className="seatmap-topbar">
         <div className="seatmap-back-group">
           <button type="button" className="seatmap-back-btn" onClick={onBack} disabled={loading || cancelling}>
-            <ArrowLeft size={16} aria-hidden="true" />
+            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
             Quay lại sơ đồ ghế
           </button>
           <div className="seatmap-title-wrap">
             <h1 id="checkout-heading" ref={headingRef} tabIndex={-1}>
-              Thông tin hành khách &amp; Thanh toán
+              Hành khách và thanh toán
             </h1>
             <p className="seatmap-subtitle">
               {createdBooking
-                ? `Đơn ${createdBooking.bookingCode} đang chờ thanh toán — bảo vệ chống gửi trùng Idempotency-Key`
-                : 'Hoàn tất thông tin trong thời gian giữ ghế 10 phút để xác nhận vé'}
+                ? <>Đơn <span className="mono">{createdBooking.bookingCode}</span> đang chờ thanh toán</>
+                : 'Hoàn tất trong thời gian giữ ghế để xác nhận vé'}
             </p>
           </div>
         </div>
-
-        <ol className="booking-steps" aria-label="Tiến trình đặt vé">
-          <li className="booking-step done">
-            <Check size={14} aria-hidden="true" /> 1. Chọn chuyến
-          </li>
-          <li className="booking-step done">
-            <Check size={14} aria-hidden="true" /> 2. Sơ đồ ghế
-          </li>
-          <li className="booking-step current" aria-current="step">
-            3. Hành khách &amp; Thanh toán
-          </li>
-        </ol>
+        <BookingSteps current={2} />
       </div>
 
-      <section className="seatmap-trip-banner" aria-label="Thông tin chuyến đi đang đặt">
-        <div className="trip-banner-route">
-          <div className="trip-banner-cities">
-            <span>{trip.origin}</span>
-            <ArrowRight size={18} aria-hidden="true" />
-            <span>{trip.destination}</span>
-          </div>
-          <div className="trip-banner-meta">
-            <span className="trip-banner-meta-item">
-              {isFlight ? <Plane size={15} aria-hidden="true" /> : <Bus size={15} aria-hidden="true" />}
-              {trip.vehicleName} ({trip.vehicleCode})
-            </span>
-            <span className="trip-banner-meta-item">
-              <Clock size={15} aria-hidden="true" />
-              {trip.departureTime ? new Date(trip.departureTime).toLocaleString('vi-VN') : ''}
-            </span>
-          </div>
-        </div>
-        <div className="trip-banner-stats">
-          <span className="trip-stat-pill">
-            {seatItems.length} ghế: {seatItems.map((s) => s.seatNumber).join(', ')}
-          </span>
-        </div>
-      </section>
+      <TripSummaryBar trip={trip} label="Thông tin chuyến đi đang đặt">
+        <span className="trip-stat-pill">
+          <span className="mono">{seatItems.length}</span> ghế
+          <span className="mono">{seatItems.map((s) => s.seatNumber).join(', ')}</span>
+        </span>
+      </TripSummaryBar>
 
       {remainingSeconds !== null && (
         <div
@@ -348,24 +310,23 @@ export default function BookingPage({
           aria-live={isHoldExpired ? 'assertive' : 'polite'}
         >
           <div className="seat-alert-content">
-            <Clock size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <Clock size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">
-                {isHoldExpired
-                  ? 'Thời gian giữ ghế 10 phút đã hết hạn'
-                  : `Thời gian giữ ghế còn lại: ${formatCountdown(remainingSeconds)}`}
+                {isHoldExpired ? 'Hết thời gian giữ ghế' : 'Ghế đang được giữ cho bạn'}
               </div>
               <div className="seat-alert-desc">
                 {isHoldExpired
-                  ? 'Ghế đã được tự động giải phóng về hệ thống. Vui lòng quay lại sơ đồ ghế để chọn và giữ chỗ mới.'
-                  : `Ghế ${seatItems.map((s) => s.seatNumber).join(', ')} đang được khóa an toàn riêng cho bạn.`}
+                  ? 'Ghế đã được trả lại. Quay lại sơ đồ để chọn và giữ ghế mới'
+                  : remainingSeconds < 120
+                    ? 'Sắp hết thời gian giữ ghế, hãy hoàn tất thanh toán'
+                    : <>Ghế <span className="mono">{seatItems.map((s) => s.seatNumber).join(', ')}</span> không ai khác giữ được trong lúc này</>}
               </div>
             </div>
           </div>
           <div className="seat-alert-actions">
             {!isHoldExpired && (
-              <span className="countdown-pill" aria-label={`Còn ${formatCountdown(remainingSeconds)}`}>
-                <Clock size={15} aria-hidden="true" />
+              <span className="countdown-pill mono" aria-label={`Còn ${formatCountdown(remainingSeconds)}`}>
                 {formatCountdown(remainingSeconds)}
               </span>
             )}
@@ -381,10 +342,10 @@ export default function BookingPage({
       {error && (
         <div className="seat-alert-banner conflict" role="alert" aria-live="assertive">
           <div className="seat-alert-content">
-            <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <AlertTriangle size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">
-                {isConflictError ? 'Xung đột trạng thái đặt vé (409 Conflict)' : 'Thanh toán chưa hoàn tất'}
+                {isConflictError ? 'Ghế hoặc đơn không còn hợp lệ' : 'Thanh toán chưa hoàn tất'}
               </div>
               <div className="seat-alert-desc">{error}</div>
             </div>
@@ -392,8 +353,7 @@ export default function BookingPage({
           <div className="seat-alert-actions">
             {createdBooking && !isConflictError && (
               <button type="button" className="btn-banner-outline" onClick={handleCancelAndBack} disabled={cancelling}>
-                <XCircle size={14} aria-hidden="true" />
-                {cancelling ? 'Đang hủy...' : 'Hủy đơn & chọn lại ghế'}
+                {cancelling ? 'Đang hủy' : 'Hủy đơn và chọn lại ghế'}
               </button>
             )}
             {(!createdBooking || isConflictError) && (
@@ -423,16 +383,16 @@ export default function BookingPage({
             return (
               <fieldset key={seat?.id || idx} className="checkout-card" disabled={lockedFields || loading}>
                 <legend className="checkout-legend">
-                  Hành khách {idx + 1} — Ghế {seat?.seatNumber} ({seat?.seatType})
+                  <span>Hành khách <span className="mono">{idx + 1}</span></span>
+                  <span className="checkout-legend-seat">
+                    Ghế <span className="mono">{seat?.seatNumber}</span> · {tierLabel(seat?.seatType)}
+                  </span>
                 </legend>
 
                 <div className="checkout-field">
                   <label htmlFor={nameId}>
-                    Họ và tên <span aria-hidden="true" style={{ color: 'var(--tvlk-red)' }}>*</span>
+                    Họ và tên <span className="field-required" aria-hidden="true">*</span>
                   </label>
-                  <span id={`${nameId}-hint`} className="field-hint">
-                    Nhập đúng theo giấy tờ tùy thân (VD: Nguyễn Văn A)
-                  </span>
                   <input
                     ref={(el) => {
                       inputRefs.current[nameKey] = el;
@@ -444,26 +404,28 @@ export default function BookingPage({
                     minLength={2}
                     autoComplete="name"
                     enterKeyHint="next"
+                    placeholder="Nguyễn Văn A"
                     aria-invalid={nameErr ? 'true' : 'false'}
                     aria-describedby={nameErr ? `${nameId}-hint ${nameId}-err` : `${nameId}-hint`}
                     value={p.passengerName}
                     onBlur={() => markFieldTouched(nameKey)}
                     onChange={(e) => updatePassenger(idx, 'passengerName', e.target.value)}
                   />
-                  {nameErr && (
+                  {nameErr ? (
                     <div id={`${nameId}-err`} className="field-error-text">
-                      <AlertTriangle size={14} aria-hidden="true" />
+                      <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
                       <span>{nameErr}</span>
                     </div>
+                  ) : (
+                    <span id={`${nameId}-hint`} className="field-hint">
+                      Đúng như trên giấy tờ tùy thân
+                    </span>
                   )}
                 </div>
 
                 <div className="checkout-field-row">
                   <div className="checkout-field">
                     <label htmlFor={phoneId}>Số điện thoại</label>
-                    <span id={`${phoneId}-hint`} className="field-hint">
-                      VD: 0912345678
-                    </span>
                     <input
                       ref={(el) => {
                         inputRefs.current[phoneKey] = el;
@@ -475,25 +437,25 @@ export default function BookingPage({
                       autoComplete="tel"
                       pattern="[0-9+\s()-]{8,15}"
                       enterKeyHint="next"
+                      placeholder="0912 345 678"
                       aria-invalid={phoneErr ? 'true' : 'false'}
                       aria-describedby={phoneErr ? `${phoneId}-hint ${phoneId}-err` : `${phoneId}-hint`}
                       value={p.passengerPhone}
                       onBlur={() => markFieldTouched(phoneKey)}
                       onChange={(e) => updatePassenger(idx, 'passengerPhone', e.target.value)}
                     />
-                    {phoneErr && (
+                    {phoneErr ? (
                       <div id={`${phoneId}-err`} className="field-error-text">
-                        <AlertTriangle size={14} aria-hidden="true" />
+                        <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
                         <span>{phoneErr}</span>
                       </div>
+                    ) : (
+                      <span id={`${phoneId}-hint`} className="field-hint">Không bắt buộc</span>
                     )}
                   </div>
 
                   <div className="checkout-field">
-                    <label htmlFor={idCardId}>CCCD / CMND / Hộ chiếu</label>
-                    <span id={`${idCardId}-hint`} className="field-hint">
-                      6–20 ký tự chữ hoặc số
-                    </span>
+                    <label htmlFor={idCardId}>CCCD, CMND hoặc hộ chiếu</label>
                     <input
                       ref={(el) => {
                         inputRefs.current[cardKey] = el;
@@ -513,11 +475,13 @@ export default function BookingPage({
                       onBlur={() => markFieldTouched(cardKey)}
                       onChange={(e) => updatePassenger(idx, 'passengerIdCard', e.target.value)}
                     />
-                    {cardErr && (
+                    {cardErr ? (
                       <div id={`${idCardId}-err`} className="field-error-text">
-                        <AlertTriangle size={14} aria-hidden="true" />
+                        <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
                         <span>{cardErr}</span>
                       </div>
+                    ) : (
+                      <span id={`${idCardId}-hint`} className="field-hint">6 đến 20 chữ hoặc số</span>
                     )}
                   </div>
                 </div>
@@ -526,10 +490,7 @@ export default function BookingPage({
           })}
 
           <fieldset className="checkout-card" disabled={loading}>
-            <legend className="checkout-legend">
-              <CreditCard size={16} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: '6px' }} />
-              Phương thức thanh toán
-            </legend>
+            <legend className="checkout-legend">Phương thức thanh toán</legend>
             <div className="payment-method-grid">
               {PAYMENT_METHODS.map((m) => {
                 const radioId = `pay-method-${m.value}`;
@@ -560,8 +521,8 @@ export default function BookingPage({
 
         <aside className="seatmap-summary-panel" aria-label="Tóm tắt thanh toán">
           <div className="summary-heading">
-            <h2 style={{ fontSize: '1.0625rem', fontWeight: 800 }}>Chi tiết thanh toán</h2>
-            {createdBooking && <span className="summary-count-pill">{createdBooking.bookingCode}</span>}
+            <h2>Chi tiết thanh toán</h2>
+            {createdBooking && <span className="summary-count-pill mono">{createdBooking.bookingCode}</span>}
           </div>
 
           <ul className="selected-seat-list" aria-label="Danh sách ghế thanh toán">
@@ -574,11 +535,11 @@ export default function BookingPage({
                 <li key={seat.id} className="selected-seat-row">
                   <div className="selected-seat-info">
                     <span className="selected-seat-code">
-                      Ghế {seat.seatNumber}
-                      <span className={`seat-tier-chip ${seat.seatType}`}>{seat.seatType}</span>
+                      <span className="mono">{seat.seatNumber}</span>
+                      <span className={`seat-tier-chip ${seat.seatType}`}>{tierLabel(seat.seatType)}</span>
                     </span>
                   </div>
-                  <span className="selected-seat-price">{price.toLocaleString('vi-VN')}₫</span>
+                  <span className="selected-seat-price mono">{formatVnd(price)}</span>
                 </li>
               );
             })}
@@ -587,7 +548,7 @@ export default function BookingPage({
           <div className="summary-price-breakdown">
             <div className="price-line total">
               <span>Tổng thanh toán</span>
-              <span className="total-amount">{total.toLocaleString('vi-VN')} VNĐ</span>
+              <span className="total-amount mono">{formatVnd(total)}</span>
             </div>
           </div>
 
@@ -596,12 +557,11 @@ export default function BookingPage({
             className="btn-seatmap-cta"
             disabled={loading || cancelling || isHoldExpired}
           >
-            <CheckCircle2 size={18} aria-hidden="true" />
             {loading
-              ? 'Đang xử lý thanh toán...'
+              ? 'Đang xử lý thanh toán'
               : isHoldExpired
-                ? 'Hết hạn giữ ghế'
-                : `Thanh toán ${total.toLocaleString('vi-VN')} VNĐ`}
+                ? 'Hết thời gian giữ ghế'
+                : <>Thanh toán <span className="mono">{formatVnd(total)}</span></>}
           </button>
 
           {createdBooking && (
@@ -611,15 +571,14 @@ export default function BookingPage({
               disabled={loading || cancelling}
               onClick={handleCancelAndBack}
             >
-              <XCircle size={15} aria-hidden="true" />
-              {cancelling ? 'Đang hủy đơn...' : 'Hủy đơn & chọn lại ghế'}
+              {cancelling ? 'Đang hủy đơn' : 'Hủy đơn và chọn lại ghế'}
             </button>
           )}
 
           <div className="idempotency-chip" title={idempotencyKey}>
-            <ShieldCheck size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: '1px' }} />
+            <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
             <span>
-              Chống trừ tiền trùng: <code>{idempotencyKey.slice(0, 8)}…</code>
+              Bấm thanh toán nhiều lần cũng chỉ trừ tiền một lần. Mã giao dịch <code>{idempotencyKey.slice(0, 8)}</code>
             </span>
           </div>
         </aside>

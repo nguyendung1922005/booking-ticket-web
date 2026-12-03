@@ -1,11 +1,11 @@
 import { useId } from 'react';
-import { ChevronRight, Filter, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { AlertCircle, ChevronRight, SlidersHorizontal } from 'lucide-react';
 
 const TIME_SLOTS = [
-  { id: 'EARLY_MORNING', label: 'Sáng sớm', hours: '00:00 – 06:00' },
-  { id: 'MORNING', label: 'Buổi sáng', hours: '06:00 – 12:00' },
-  { id: 'AFTERNOON', label: 'Buổi chiều', hours: '12:00 – 18:00' },
-  { id: 'EVENING', label: 'Buổi tối', hours: '18:00 – 24:00' },
+  { id: 'EARLY_MORNING', label: 'Sáng sớm', hours: '00:00–06:00' },
+  { id: 'MORNING', label: 'Buổi sáng', hours: '06:00–12:00' },
+  { id: 'AFTERNOON', label: 'Buổi chiều', hours: '12:00–18:00' },
+  { id: 'EVENING', label: 'Buổi tối', hours: '18:00–24:00' },
 ];
 
 export default function AdvancedFilterSidebar({
@@ -35,14 +35,14 @@ export default function AdvancedFilterSidebar({
     >
       <div className="filter-sidebar-header">
         <h2 id={headingId} className="filter-sidebar-title">
-          <SlidersHorizontal size={18} aria-hidden="true" />
-          Bộ lọc nâng cao
+          <SlidersHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+          Bộ lọc
           {activeFilterCount > 0 && (
-            <span className="filter-count-badge">{activeFilterCount}</span>
+            <span className="filter-count-badge mono" aria-label={`${activeFilterCount} bộ lọc đang bật`}>{activeFilterCount}</span>
           )}
         </h2>
         <button type="button" className="filter-reset-btn" onClick={onResetFilters}>
-          <RotateCcw size={13} aria-hidden="true" /> Xóa lọc
+          Xóa lọc
         </button>
       </div>
 
@@ -73,7 +73,7 @@ export default function AdvancedFilterSidebar({
                     <label htmlFor={inputId} className="time-slot-label">
                       <span className="time-slot-title">
                         <span>{slot.label}</span>
-                        {typeof count === 'number' && <span>({count})</span>}
+                        {typeof count === 'number' && <span className="time-slot-count mono">{count}</span>}
                       </span>
                       <span className="time-slot-hours">{slot.hours}</span>
                     </label>
@@ -87,7 +87,7 @@ export default function AdvancedFilterSidebar({
         <details className="filter-accordion-group" open>
           <summary className="filter-summary">
             <ChevronRight size={16} className="filter-summary-chevron" aria-hidden="true" />
-            <span>Khoảng giá vé (VNĐ)</span>
+            <span>Giá vé</span>
           </summary>
           <fieldset className="filter-fieldset">
             <legend className="visually-hidden">Lọc theo mức giá</legend>
@@ -128,7 +128,7 @@ export default function AdvancedFilterSidebar({
             </div>
             {priceError && (
               <div id={priceErrorId} className="field-error-text" style={{ marginBottom: '0.5rem' }}>
-                <span role="img" aria-label="Lỗi">!</span> {priceError}
+                <AlertCircle size={16} strokeWidth={1.5} aria-hidden="true" /> {priceError}
               </div>
             )}
             <div className="price-presets">
@@ -137,21 +137,21 @@ export default function AdvancedFilterSidebar({
                 className="preset-pill-btn"
                 onClick={() => onPricePreset('', '500000')}
               >
-                Dưới 500k
+                Dưới 500 nghìn
               </button>
               <button
                 type="button"
                 className="preset-pill-btn"
                 onClick={() => onPricePreset('500000', '1500000')}
               >
-                500k – 1.5tr
+                500 nghìn – 1,5 triệu
               </button>
               <button
                 type="button"
                 className="preset-pill-btn"
                 onClick={() => onPricePreset('1500000', '')}
               >
-                Trên 1.5tr
+                Trên 1,5 triệu
               </button>
             </div>
           </fieldset>
@@ -183,7 +183,7 @@ export default function AdvancedFilterSidebar({
                   checked={draftFilters.seatType === 'VIP'}
                   onChange={() => onDraftChange('seatType', 'VIP')}
                 />
-                <span>Hạng VIP / Thương gia</span>
+                <span>VIP hoặc thương gia</span>
               </label>
               <label className="radio-row">
                 <input
@@ -193,7 +193,7 @@ export default function AdvancedFilterSidebar({
                   checked={draftFilters.seatType === 'STANDARD'}
                   onChange={() => onDraftChange('seatType', 'STANDARD')}
                 />
-                <span>Hạng Phổ thông (Standard)</span>
+                <span>Phổ thông</span>
               </label>
             </div>
           </fieldset>
@@ -208,9 +208,9 @@ export default function AdvancedFilterSidebar({
             <legend className="visually-hidden">Thời gian di chuyển tối đa</legend>
             <div className="radio-stack">
               {[
-                { value: '', label: 'Bất kỳ thời lượng' },
-                { value: '120', label: 'Nhanh (≤ 2 giờ)' },
-                { value: '240', label: 'Trung bình (≤ 4 giờ)' },
+                { value: '', label: 'Không giới hạn' },
+                { value: '120', label: 'Tối đa 2 giờ' },
+                { value: '240', label: 'Tối đa 4 giờ' },
                 { value: '360', label: 'Tối đa 6 giờ' },
               ].map((opt) => (
                 <label key={opt.value || 'any'} className="radio-row">
@@ -231,10 +231,10 @@ export default function AdvancedFilterSidebar({
         <details className="filter-accordion-group">
           <summary className="filter-summary">
             <ChevronRight size={16} className="filter-summary-chevron" aria-hidden="true" />
-            <span>Phương tiện &amp; Hãng khai thác</span>
+            <span>Phương tiện và hãng</span>
           </summary>
           <div className="filter-fieldset search-field">
-            <label htmlFor="filter-vehicle-code">Chọn phương tiện cụ thể</label>
+            <label htmlFor="filter-vehicle-code" className="visually-hidden">Chọn phương tiện</label>
             <select
               id="filter-vehicle-code"
               name="vehicleCode"
@@ -266,13 +266,12 @@ export default function AdvancedFilterSidebar({
                 checked={draftFilters.includeAllStatuses}
                 onChange={(e) => onDraftChange('includeAllStatuses', e.target.checked)}
               />
-              <span>Hiển thị cả chuyến đã khởi hành / đã hủy</span>
+              <span>Hiện cả chuyến đã khởi hành hoặc đã hủy</span>
             </label>
           </fieldset>
         </details>
 
         <button type="submit" className="filter-apply-btn">
-          <Filter size={16} aria-hidden="true" />
           Áp dụng bộ lọc
         </button>
       </form>

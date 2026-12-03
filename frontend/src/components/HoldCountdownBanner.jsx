@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, AlertTriangle, ArrowRight, Clock, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, Clock, RefreshCw } from 'lucide-react';
 
 function formatCountdown(seconds) {
   const safe = Math.max(0, seconds);
@@ -65,11 +65,12 @@ export default function HoldCountdownBanner({
       {hasConflict && (
         <div className="seat-alert-banner conflict" role="alert" aria-live="assertive">
           <div className="seat-alert-content">
-            <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <AlertTriangle size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">
-                Xung đột giữ ghế (409 Conflict)
-                {conflictSeatNumbers.length > 0 ? ` — Ghế ${conflictSeatNumbers.join(', ')}` : ''}
+                {conflictSeatNumbers.length > 0
+                  ? <>Ghế <span className="mono">{conflictSeatNumbers.join(', ')}</span> không còn trống</>
+                  : 'Sơ đồ ghế vừa thay đổi'}
               </div>
               <div className="seat-alert-desc">{conflictMessage}</div>
             </div>
@@ -81,7 +82,7 @@ export default function HoldCountdownBanner({
               onClick={onRefreshMap}
               disabled={busy}
             >
-              <RefreshCw size={14} aria-hidden="true" />
+              <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
               Làm mới sơ đồ
             </button>
             {onDismissConflict && (
@@ -100,7 +101,7 @@ export default function HoldCountdownBanner({
       {hasError && (
         <div className="seat-alert-banner conflict" role="alert" aria-live="assertive">
           <div className="seat-alert-content">
-            <AlertCircle size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <AlertCircle size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">Chưa thực hiện được thao tác với ghế</div>
               <div className="seat-alert-desc">{errorMessage}</div>
@@ -113,7 +114,7 @@ export default function HoldCountdownBanner({
               onClick={onRefreshMap}
               disabled={busy}
             >
-              <RefreshCw size={14} aria-hidden="true" />
+              <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
               Làm mới sơ đồ
             </button>
             {onDismissError && (
@@ -136,22 +137,21 @@ export default function HoldCountdownBanner({
           aria-live="polite"
         >
           <div className="seat-alert-content">
-            <Clock size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <Clock size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">
-                Bạn đang giữ {myHeldSeats.length} ghế: {myHeldSeats.map((s) => s.seatNumber).join(', ')}
+                Bạn đang giữ {myHeldSeats.length} ghế <span className="mono">{myHeldSeats.map((s) => s.seatNumber).join(', ')}</span>
               </div>
               <div className="seat-alert-desc">
                 {isUrgent
-                  ? 'Thời gian giữ ghế sắp hết! Hãy hoàn tất thông tin hành khách ngay để không mất chỗ.'
-                  : 'Hệ thống đã khóa tạm ghế riêng cho bạn trong 10 phút. Bạn có thể điều chỉnh hoặc tiếp tục thanh toán.'}
+                  ? 'Thời gian giữ ghế sắp hết, hãy hoàn tất thông tin hành khách để không mất chỗ'
+                  : 'Ghế được khóa riêng cho bạn. Bạn có thể đổi ghế hoặc tiếp tục thanh toán'}
               </div>
             </div>
           </div>
 
           <div className="seat-alert-actions">
-            <span className="countdown-pill" aria-label={`Thời gian giữ ghế còn ${formatCountdown(remainingSeconds)}`}>
-              <Clock size={15} aria-hidden="true" />
+            <span className="countdown-pill mono" aria-label={`Thời gian giữ ghế còn ${formatCountdown(remainingSeconds)}`}>
               {formatCountdown(remainingSeconds)}
             </span>
             <button
@@ -160,8 +160,7 @@ export default function HoldCountdownBanner({
               onClick={onReleaseAllHolds}
               disabled={busy}
             >
-              <Trash2 size={14} aria-hidden="true" />
-              Hủy giữ ghế
+              Bỏ giữ ghế
             </button>
             {onProceedToBooking && (
               <button
@@ -171,7 +170,7 @@ export default function HoldCountdownBanner({
                 disabled={busy}
               >
                 Tiếp tục đặt vé
-                <ArrowRight size={14} aria-hidden="true" />
+                <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
             )}
           </div>

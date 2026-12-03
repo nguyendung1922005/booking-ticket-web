@@ -1,19 +1,99 @@
+/*
+ * Design tokens — Traveloke
+ * Hướng thiết kế: rõ ràng, đúng giờ, hơi ấm. Thế giới: bảng giờ khởi hành và tấm vé giấy.
+ * Một dải trung tính ngả lạnh (ink), một màu nhấn xanh mòng két, dùng ít.
+ * Dựa trên unslop của Damir Sokolovsky (@heydamir), CC BY 4.0.
+ */
 :root {
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-light: #eff6ff;
-  --success: #16a34a;
-  --warning: #f59e0b;
-  --danger: #dc2626;
-  --gray-50: #f8fafc;
-  --gray-100: #f1f5f9;
-  --gray-200: #e2e8f0;
-  --gray-300: #cbd5e1;
-  --gray-600: #475569;
-  --gray-700: #334155;
-  --gray-800: #1e293b;
-  --gray-900: #0f172a;
-  --font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  /* Neutral ramp (ink, light) */
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --raised: #eceff4;
+  --line: rgba(17, 24, 39, 0.08);
+  --line-strong: rgba(17, 24, 39, 0.14);
+  --control-border: #8a93a3;
+  --text: #111827;
+  --text-2: #4b5565;
+  --muted: #6b7487;
+
+  /* Accent: xanh mòng két, chữ trắng trên nền này đạt 5.4:1 */
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #e7f3f1;
+  --accent-line: rgba(15, 118, 110, 0.32);
+
+  /* Semantic, chỉ mang ý nghĩa */
+  --positive: #15803d;
+  --positive-soft: #ecf6ef;
+  --warning: #a16207;
+  --warning-soft: #fbf5e6;
+  --negative: #dc2626;
+  --negative-soft: #fdecec;
+
+  /* Type */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+
+  /* Radius */
+  --r-tag: 6px;
+  --r-control: 8px;
+  --r-card: 12px;
+  --r-panel: 16px;
+
+  /* Depth (light) */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.06);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms;
+  --t-enter: 320ms;
+
+  /* ---- Tên cũ, trỏ về token mới để các trang chưa làm lại vẫn đồng bộ ---- */
+  --primary: var(--accent);
+  --primary-hover: var(--accent-hover);
+  --primary-dark: var(--accent-hover);
+  --primary-light: var(--accent-soft);
+  --success: var(--positive);
+  --danger: var(--negative);
+  --gray-50: var(--bg);
+  --gray-100: var(--raised);
+  --gray-200: #e3e6eb;
+  --gray-300: #cfd4dc;
+  --gray-600: var(--text-2);
+  --gray-700: #374151;
+  --gray-800: var(--text);
+  --gray-900: var(--text);
+  --font-family: var(--font-sans);
+  --card: var(--surface);
+  --border: var(--line-strong);
+  --text-muted: var(--muted);
+  --radius: var(--r-card);
+  --shadow: var(--shadow-sm);
+
+  --tvlk-blue: var(--accent);
+  --tvlk-blue-bright: var(--accent);
+  --tvlk-blue-dark: var(--accent-hover);
+  --tvlk-blue-soft: var(--accent-soft);
+  --tvlk-navy: var(--text);
+  --tvlk-orange: var(--accent);
+  --tvlk-orange-hover: var(--accent-hover);
+  --tvlk-green: var(--positive);
+  --tvlk-green-soft: var(--positive-soft);
+  --tvlk-amber: var(--warning);
+  --tvlk-amber-soft: var(--warning-soft);
+  --tvlk-red: var(--negative);
+  --tvlk-red-soft: var(--negative-soft);
+  --tvlk-bg: var(--bg);
+  --tvlk-surface: var(--surface);
+  --tvlk-text: var(--text);
+  --tvlk-muted: var(--muted);
+  --tvlk-border: var(--line-strong);
+  --tvlk-radius-sm: var(--r-control);
+  --tvlk-radius-md: var(--r-card);
+  --tvlk-radius-lg: var(--r-panel);
+  --tvlk-shadow-card: var(--shadow-sm);
+  --tvlk-shadow-elevated: var(--shadow-float);
 }
 
 * {
@@ -23,10 +103,20 @@
 }
 
 body {
-  font-family: var(--font-family);
-  background-color: var(--gray-50);
-  color: var(--gray-800);
+  font-family: var(--font-sans);
+  font-size: 15px;
   line-height: 1.5;
+  background-color: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-weight: 500;
+}
+
+strong, b {
+  font-weight: 600;
 }
 
 button {
@@ -36,6 +126,23 @@ button {
 
 input, select, textarea {
   font-family: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }
 
 /* Print styles for Tickets */

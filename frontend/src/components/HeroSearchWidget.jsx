@@ -9,8 +9,8 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Sparkles,
   X,
+  AlertCircle,
 } from 'lucide-react';
 import { EMPTY_FLIGHT_LEG, FLIGHT_TYPES } from '../flightItinerary';
 
@@ -27,7 +27,7 @@ function SearchRouteFields({ idPrefix, origin, destination, originListId, destLi
   return (
     <div className="hero-form-grid">
       <div className="search-field">
-        <label htmlFor={`${id}-origin`}><MapPin size={15} aria-hidden="true" /> Điểm khởi hành</label>
+        <label htmlFor={`${id}-origin`}><MapPin size={16} strokeWidth={1.5} aria-hidden="true" /> Điểm khởi hành</label>
         <input
           id={`${id}-origin`}
           name="origin"
@@ -45,10 +45,10 @@ function SearchRouteFields({ idPrefix, origin, destination, originListId, destLi
         />
       </div>
       <button type="button" className="swap-route-btn" onClick={onSwap} aria-label="Đổi điểm đi và điểm đến">
-        <ArrowLeftRight size={18} aria-hidden="true" />
+        <ArrowLeftRight size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
       <div className="search-field">
-        <label htmlFor={`${id}-destination`}><MapPin size={15} aria-hidden="true" /> Điểm đến</label>
+        <label htmlFor={`${id}-destination`}><MapPin size={16} strokeWidth={1.5} aria-hidden="true" /> Điểm đến</label>
         <input
           id={`${id}-destination`}
           name="destination"
@@ -75,7 +75,7 @@ function SearchDateField({ id, name, label, value, onChange, errorId }) {
 
   return (
     <div className="search-field">
-      <label htmlFor={inputId}><Calendar size={15} aria-hidden="true" /> {label}</label>
+      <label htmlFor={inputId}><Calendar size={16} strokeWidth={1.5} aria-hidden="true" /> {label}</label>
       <input
         id={inputId}
         name={name}
@@ -142,12 +142,15 @@ export default function HeroSearchWidget({
       <div className="hero-header">
         <div>
           <h1 id={headingId} className="hero-title">
-            Tìm kiếm chuyến đi
+            Vé máy bay và xe khách
           </h1>
+          <p className="hero-subtitle">
+            So giá theo ngày, chọn chỗ trên sơ đồ ghế và giữ ghế trong lúc thanh toán
+          </p>
         </div>
         {hasActiveFilters && (
           <button type="button" className="hero-reset-link" onClick={onResetAll}>
-            <RotateCcw size={16} aria-hidden="true" />
+            <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
             Đặt lại tìm kiếm
           </button>
         )}
@@ -161,8 +164,8 @@ export default function HeroSearchWidget({
             aria-pressed={criteria.vehicleType === ''}
             onClick={() => onFieldChange('vehicleType', '')}
           >
-            <Compass size={18} aria-hidden="true" />
-            Tất cả phương tiện
+            <Compass size={16} strokeWidth={1.5} aria-hidden="true" />
+            Tất cả
           </button>
           <button
             type="button"
@@ -170,7 +173,7 @@ export default function HeroSearchWidget({
             aria-pressed={criteria.vehicleType === 'FLIGHT'}
             onClick={() => onFieldChange('vehicleType', 'FLIGHT')}
           >
-            <Plane size={18} aria-hidden="true" />
+            <Plane size={16} strokeWidth={1.5} aria-hidden="true" />
             Vé máy bay
           </button>
           <button
@@ -179,8 +182,8 @@ export default function HeroSearchWidget({
             aria-pressed={criteria.vehicleType === 'BUS'}
             onClick={() => onFieldChange('vehicleType', 'BUS')}
           >
-            <Bus size={18} aria-hidden="true" />
-            Xe khách &amp; Limousine
+            <Bus size={16} strokeWidth={1.5} aria-hidden="true" />
+            Xe khách và limousine
           </button>
         </div>
 
@@ -246,7 +249,7 @@ export default function HeroSearchWidget({
                           aria-label={`Xóa chặng ${index + 2}`}
                           onClick={() => onFieldChange('extraLegs', extraLegs.filter((_, current) => current !== index))}
                         >
-                          <X size={16} aria-hidden="true" /> Xóa chặng
+                          <X size={16} strokeWidth={1.5} aria-hidden="true" /> Xóa chặng
                         </button>
                       )}
                     </div>
@@ -260,7 +263,7 @@ export default function HeroSearchWidget({
                     { ...EMPTY_FLIGHT_LEG, origin: extraLegs.at(-1).destination },
                   ])}
                 >
-                  <Plus size={16} aria-hidden="true" /> Thêm chặng bay
+                  <Plus size={16} strokeWidth={1.5} aria-hidden="true" /> Thêm chặng bay
                 </button>
               </div>
             ) : firstRoute}
@@ -291,8 +294,8 @@ export default function HeroSearchWidget({
 
               <div className="search-field">
                 <label htmlFor="search-keyword">
-                  <Search size={15} aria-hidden="true" />
-                  Hãng / Mã chuyến
+                  <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Hãng hoặc mã chuyến
                 </label>
                 <input
                   id="search-keyword"
@@ -311,14 +314,14 @@ export default function HeroSearchWidget({
               </div>
 
               <button type="submit" className="btn-tvlk-cta" disabled={loading}>
-                <Search size={18} aria-hidden="true" />
-                {loading ? 'Đang tìm...' : isFlight ? 'Tìm chuyến bay' : 'Tìm chuyến đi'}
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                {loading ? 'Đang tìm' : isFlight ? 'Tìm chuyến bay' : 'Tìm chuyến đi'}
               </button>
             </div>
 
             {dateError && (
               <div id={dateErrorId} className="field-error-text hero-date-error" role="alert">
-                <span role="img" aria-label="Lỗi">!</span> {dateError}
+                <AlertCircle size={16} strokeWidth={1.5} aria-hidden="true" /> {dateError}
               </div>
             )}
           </form>
@@ -326,10 +329,7 @@ export default function HeroSearchWidget({
 
         {!isRoundTrip && !isMultiCity && popularRoutes.length > 0 && (
           <div className="popular-routes-bar">
-            <span className="popular-routes-label">
-              <Sparkles size={14} aria-hidden="true" />
-              Tuyến phổ biến:
-            </span>
+            <span className="popular-routes-label">Tuyến phổ biến</span>
             {popularRoutes.slice(0, 5).map((route) => (
               <button
                 key={`${route.origin}-${route.destination}`}
@@ -340,7 +340,7 @@ export default function HeroSearchWidget({
                 <span>
                   {route.origin} → {route.destination}
                 </span>
-                <span className="popular-route-price">từ {formatVnd(route.minPrice)}</span>
+                <span className="popular-route-price">từ <span className="mono">{formatVnd(route.minPrice)}</span></span>
               </button>
             ))}
           </div>

@@ -466,11 +466,11 @@ export default function SearchPage({ onSelectTrip }) {
     });
     if (appliedCriteria.minPrice !== '' || appliedCriteria.maxPrice !== '') {
       const minLbl = appliedCriteria.minPrice
-        ? `${Number(appliedCriteria.minPrice).toLocaleString('vi-VN')}₫`
-        : '0₫';
+        ? `${Number(appliedCriteria.minPrice).toLocaleString('vi-VN')} ₫`
+        : '0 ₫';
       const maxLbl = appliedCriteria.maxPrice
-        ? `${Number(appliedCriteria.maxPrice).toLocaleString('vi-VN')}₫`
-        : '∞';
+        ? `${Number(appliedCriteria.maxPrice).toLocaleString('vi-VN')} ₫`
+        : 'không giới hạn';
       chips.push({
         key: 'price',
         label: `Giá: ${minLbl} – ${maxLbl}`,
@@ -487,7 +487,7 @@ export default function SearchPage({ onSelectTrip }) {
     if (appliedCriteria.maxDurationMinutes) {
       chips.push({
         key: 'maxDuration',
-        label: `Thời lượng ≤ ${Math.round(Number(appliedCriteria.maxDurationMinutes) / 60)}h`,
+        label: `Tối đa ${Math.round(Number(appliedCriteria.maxDurationMinutes) / 60)} giờ`,
         clear: () => executeSearch({ ...appliedCriteria, maxDurationMinutes: '', page: 0 }),
       });
     }
@@ -536,8 +536,8 @@ export default function SearchPage({ onSelectTrip }) {
           aria-expanded={mobileFiltersOpen}
           onClick={() => setMobileFiltersOpen((prev) => !prev)}
         >
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          Bộ lọc nâng cao {sidebarFilterCount > 0 ? `(${sidebarFilterCount})` : ''}
+          <SlidersHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+          Bộ lọc{sidebarFilterCount > 0 && <span className="mono filter-count-badge">{sidebarFilterCount}</span>}
         </button>
       </div>
 
@@ -584,14 +584,13 @@ export default function SearchPage({ onSelectTrip }) {
           <div className="results-toolbar">
             <div className="results-summary" role="status" aria-live="polite">
               {loading ? (
-                'Đang tìm kiếm chuyến đi phù hợp...'
+                'Đang tìm chuyến'
               ) : (
                 <>
-                  Tìm thấy <strong>{pageData.totalElements}</strong> chuyến phù hợp
+                  <strong className="mono">{pageData.totalElements}</strong> chuyến phù hợp
                   {pageData.totalPages > 1 && (
-                    <span>
-                      {' '}
-                      (Trang {pageData.page + 1}/{pageData.totalPages})
+                    <span className="results-page-info">
+                      Trang <span className="mono">{pageData.page + 1}/{pageData.totalPages}</span>
                     </span>
                   )}
                 </>
@@ -599,7 +598,7 @@ export default function SearchPage({ onSelectTrip }) {
             </div>
 
             <div className="results-sort-controls">
-              <label htmlFor="sort-option">Sắp xếp:</label>
+              <label htmlFor="sort-option">Sắp xếp</label>
               <select
                 id="sort-option"
                 className="sort-select"
@@ -615,16 +614,16 @@ export default function SearchPage({ onSelectTrip }) {
                 <option value="availableSeats:desc">Nhiều ghế trống nhất</option>
               </select>
 
-              <label htmlFor="page-size">Hiển thị:</label>
+              <label htmlFor="page-size">Mỗi trang</label>
               <select
                 id="page-size"
                 className="sort-select"
                 value={appliedCriteria.size}
                 onChange={(e) => handlePageSizeChange(e.target.value)}
               >
-                <option value={8}>8 / trang</option>
-                <option value={12}>12 / trang</option>
-                <option value={20}>20 / trang</option>
+                <option value={8}>8 chuyến</option>
+                <option value={12}>12 chuyến</option>
+                <option value={20}>20 chuyến</option>
               </select>
             </div>
           </div>
@@ -646,7 +645,7 @@ export default function SearchPage({ onSelectTrip }) {
                   aria-label={`Xóa bộ lọc ${chip.label}`}
                 >
                   <span>{chip.label}</span>
-                  <X size={14} aria-hidden="true" />
+                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               ))}
             </div>
@@ -654,8 +653,8 @@ export default function SearchPage({ onSelectTrip }) {
 
           {error && (
             <div className="search-error-banner" role="alert">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-                <AlertCircle size={18} aria-hidden="true" />
+              <span className="search-error-text">
+                <AlertCircle size={16} strokeWidth={1.5} aria-hidden="true" />
                 {error}
               </span>
               <button
@@ -663,13 +662,15 @@ export default function SearchPage({ onSelectTrip }) {
                 className="btn-secondary"
                 onClick={() => executeSearch(appliedCriteria, false)}
               >
-                <RefreshCw size={14} aria-hidden="true" /> Thử lại
+                <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" /> Thử lại
               </button>
             </div>
           )}
 
           {loading ? (
-            <div className="loading">Đang tìm kiếm chuyến đi phù hợp...</div>
+            <div className="tvlk-trip-list" aria-hidden="true">
+              {[0, 1, 2].map((n) => <div key={n} className="trip-skeleton" />)}
+            </div>
           ) : pageData.content.length === 0 && !error ? (
             <div className="search-empty-card">
               <p>{resultLegs.length > 0
@@ -677,11 +678,11 @@ export default function SearchPage({ onSelectTrip }) {
                 : 'Không tìm thấy chuyến đi nào khớp với bộ lọc hiện tại.'}</p>
               {pageData.nearbyDates?.some((d) => d.tripCount > 0) && (
                 <p className="search-empty-hint">
-                  Các ngày lân cận vẫn còn chuyến — chọn một ngày trong lịch giá phía trên.
+                  Các ngày lân cận vẫn còn chuyến, chọn một ngày trong lịch giá phía trên
                 </p>
               )}
               <button type="button" className="btn-secondary" onClick={handleResetAll}>
-                Xóa tất cả bộ lọc để xem toàn bộ chuyến đi
+                Xóa tất cả bộ lọc
               </button>
             </div>
           ) : (

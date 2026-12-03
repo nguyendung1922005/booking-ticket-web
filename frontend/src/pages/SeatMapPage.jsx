@@ -3,34 +3,28 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Bus,
   Check,
   Clock,
-  Crown,
   Info,
   Lock,
   LogIn,
-  Plane,
   RefreshCw,
-  Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
 import { tripSeatApi } from '../api/tripApi';
 import SeatMap from '../components/SeatMap';
 import HoldCountdownBanner from '../components/HoldCountdownBanner';
+import TripSummaryBar from '../components/TripSummaryBar';
+import BookingSteps from '../components/BookingSteps';
 import '../styles/seatmap.css';
 
-const timeFormatter = new Intl.DateTimeFormat('vi-VN', {
-  hour: '2-digit',
-  minute: '2-digit',
-});
+const STATUS_LABELS = {
+  DEPARTED: 'đã khởi hành',
+  CANCELLED: 'đã bị hủy',
+};
 
-const dateFormatter = new Intl.DateTimeFormat('vi-VN', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-});
+const formatVnd = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
+const tierLabel = (type) => (type === 'VIP' ? 'VIP' : 'Phổ thông');
 
 export default function SeatMapPage({
   trip: initialTrip,
@@ -370,8 +364,6 @@ export default function SeatMapPage({
   }
 
   const isFlight = trip.vehicleType === 'FLIGHT';
-  const departureDate = trip.departureTime ? new Date(trip.departureTime) : null;
-  const arrivalDate = trip.arrivalTime ? new Date(trip.arrivalTime) : null;
   const isTripBookable = trip.status === 'SCHEDULED';
 
   const availableCount =
@@ -384,72 +376,45 @@ export default function SeatMapPage({
     seatMapData?.bookedCount ??
     seats.filter((s) => s.status === 'BOOKED').length;
 
+  const vipExtras = seats.filter((s) => s.seatType === 'VIP').map((s) => Number(s.extraPrice || 0));
+  const vipExtra = vipExtras.length > 0 ? Math.min(...vipExtras) : 0;
+
   return (
     <div className="page seatmap-page">
       <div className="seatmap-topbar">
         <div className="seatmap-back-group">
           <button type="button" className="seatmap-back-btn" onClick={onBack}>
-            <ArrowLeft size={16} aria-hidden="true" />
+            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
             Đổi chuyến khác
           </button>
           <div className="seatmap-title-wrap">
             <h1>Chọn chỗ ngồi</h1>
             <p className="seatmap-subtitle">
-              Nhấn vào ghế còn trống để chọn — ghế được giữ tạm tối đa 10 phút khi thanh toán
+              Ghế bạn chọn được giữ riêng 10 phút khi chuyển sang bước thanh toán
             </p>
           </div>
         </div>
-
-        <ol className="booking-steps" aria-label="Tiến trình đặt vé">
-          <li className="booking-step done">
-            <Check size={14} aria-hidden="true" /> 1. Chọn chuyến
-          </li>
-          <li className="booking-step current" aria-current="step">
-            2. Sơ đồ ghế
-          </li>
-          <li className="booking-step">3. Hành khách &amp; Thanh toán</li>
-        </ol>
+        <BookingSteps current={1} />
       </div>
 
-      <section className="seatmap-trip-banner" aria-label="Thông tin chuyến đi đã chọn">
-        <div className="trip-banner-route">
-          <div className="trip-banner-cities">
-            <span>{trip.origin}</span>
-            <ArrowRight size={18} aria-hidden="true" />
-            <span>{trip.destination}</span>
-          </div>
-          <div className="trip-banner-meta">
-            <span className="trip-banner-meta-item">
-              {isFlight ? <Plane size={15} aria-hidden="true" /> : <Bus size={15} aria-hidden="true" />}
-              {trip.vehicleName} ({trip.vehicleCode})
-            </span>
-            <span className="trip-banner-meta-item">
-              <Clock size={15} aria-hidden="true" />
-              {departureDate ? `${timeFormatter.format(departureDate)} · ${dateFormatter.format(departureDate)}` : ''}
-              {arrivalDate ? ` → ${timeFormatter.format(arrivalDate)}` : ''}
-            </span>
-          </div>
-        </div>
-
-        <div className="trip-banner-stats">
-          <span className="trip-stat-pill">
-            Còn trống: {availableCount}/{trip.totalSeats || seats.length}
-          </span>
-          {holdingCount > 0 && (
-            <span className="trip-stat-pill">Đang giữ: {holdingCount}</span>
-          )}
-          <span className="trip-stat-pill">Đã đặt: {bookedCount}</span>
-        </div>
-      </section>
+      <TripSummaryBar trip={trip} label="Thông tin chuyến đi đã chọn">
+        <span className="trip-stat-pill">
+          <span className="mono">{availableCount}/{trip.totalSeats || seats.length}</span> ghế trống
+        </span>
+        {holdingCount > 0 && (
+          <span className="trip-stat-pill"><span className="mono">{holdingCount}</span> đang giữ</span>
+        )}
+        <span className="trip-stat-pill"><span className="mono">{bookedCount}</span> đã đặt</span>
+      </TripSummaryBar>
 
       {!isTripBookable && (
         <div className="seat-alert-banner conflict" role="alert">
           <div className="seat-alert-content">
-            <AlertCircle size={20} aria-hidden="true" />
+            <AlertCircle size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">Chuyến đi không còn mở bán</div>
               <div className="seat-alert-desc">
-                Chuyến này đang ở trạng thái {trip.status}, bạn chỉ có thể xem sơ đồ tham khảo.
+                Chuyến này {STATUS_LABELS[trip.status] || trip.status}, sơ đồ dưới đây chỉ để tham khảo
               </div>
             </div>
           </div>
@@ -459,13 +424,13 @@ export default function SeatMapPage({
       {seatMapData?.pendingBookingId && (
         <div className="seat-alert-banner info" role="status">
           <div className="seat-alert-content">
-            <Info size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <Info size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
               <div className="seat-alert-title">
-                Bạn đang có đơn chờ thanh toán {seatMapData.pendingBookingCode}
+                Bạn có đơn <span className="mono">{seatMapData.pendingBookingCode}</span> đang chờ thanh toán
               </div>
               <div className="seat-alert-desc">
-                Bạn có thể thanh toán tiếp đơn này ngay hoặc nhấn &ldquo;Hủy giữ ghế&rdquo; để giải phóng và chọn lại ghế khác.
+                Thanh toán tiếp đơn này, hoặc bỏ giữ ghế để chọn lại
               </div>
             </div>
           </div>
@@ -477,7 +442,7 @@ export default function SeatMapPage({
                 disabled={submitting}
                 onClick={() => onResumePendingBooking(seatMapData.pendingBookingId, trip, serverClockOffsetMs)}
               >
-                Thanh toán tiếp <ArrowRight size={14} aria-hidden="true" />
+                Thanh toán tiếp <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -508,9 +473,9 @@ export default function SeatMapPage({
       {loadError && (
         <div className="seat-alert-banner conflict" role="alert">
           <div className="seat-alert-content">
-            <AlertCircle size={20} aria-hidden="true" />
+            <AlertCircle size={18} strokeWidth={1.5} aria-hidden="true" />
             <div>
-              <div className="seat-alert-title">Lỗi tải sơ đồ ghế</div>
+              <div className="seat-alert-title">Chưa tải được sơ đồ ghế</div>
               <div className="seat-alert-desc">{loadError}</div>
             </div>
           </div>
@@ -519,7 +484,7 @@ export default function SeatMapPage({
             className="btn-banner-outline"
             onClick={() => loadSeatMap({ silent: false })}
           >
-            <RefreshCw size={14} aria-hidden="true" /> Thử lại
+            <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" /> Thử lại
           </button>
         </div>
       )}
@@ -530,20 +495,19 @@ export default function SeatMapPage({
       </div>
 
       {loading ? (
-        <div className="loading" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
-          <progress aria-label="Đang tải sơ đồ ghế" />
-          <span>Đang tải sơ đồ ghế từ máy chủ...</span>
+        <div className="seatmap-loading" role="status">
+          <span className="seatmap-loading-shape" aria-hidden="true" />
+          <span>Đang tải sơ đồ ghế</span>
         </div>
       ) : (
         <div className="seatmap-workspace">
           <section className="seatmap-cabin-panel" aria-labelledby="cabin-heading">
             <div className="cabin-toolbar">
               <h2 id="cabin-heading" className="cabin-toolbar-title">
-                {isFlight ? <Plane size={18} aria-hidden="true" /> : <Bus size={18} aria-hidden="true" />}
-                Sơ đồ {isFlight ? 'khoang hành khách' : 'ghế xe khách'}
+                Sơ đồ {isFlight ? 'khoang hành khách' : 'ghế trên xe'}
               </h2>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <div className="cabin-toolbar-actions">
                 <div className="cabin-filter-pills" role="group" aria-label="Lọc hiển thị ghế trên sơ đồ">
                   <button
                     type="button"
@@ -551,7 +515,7 @@ export default function SeatMapPage({
                     aria-pressed={highlightFilter === 'ALL'}
                     onClick={() => setHighlightFilter('ALL')}
                   >
-                    Tất cả ({seats.length})
+                    Tất cả <span className="mono">{seats.length}</span>
                   </button>
                   <button
                     type="button"
@@ -559,7 +523,7 @@ export default function SeatMapPage({
                     aria-pressed={highlightFilter === 'AVAILABLE'}
                     onClick={() => setHighlightFilter('AVAILABLE')}
                   >
-                    Còn trống ({availableCount})
+                    Còn trống <span className="mono">{availableCount}</span>
                   </button>
                   <button
                     type="button"
@@ -567,7 +531,7 @@ export default function SeatMapPage({
                     aria-pressed={highlightFilter === 'VIP'}
                     onClick={() => setHighlightFilter('VIP')}
                   >
-                    <Crown size={13} aria-hidden="true" /> Hạng VIP
+                    VIP
                   </button>
                 </div>
 
@@ -582,8 +546,8 @@ export default function SeatMapPage({
                       : 'Làm mới sơ đồ ghế'
                   }
                 >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  {refreshing ? 'Đang cập nhật...' : 'Làm mới'}
+                  <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
+                  {refreshing ? 'Đang cập nhật' : 'Làm mới'}
                 </button>
               </div>
             </div>
@@ -591,36 +555,32 @@ export default function SeatMapPage({
             <div className="seat-legend-grid" aria-label="Chú thích trạng thái ghế">
               <span className="seat-legend-item">
                 <span className="legend-swatch standard" aria-hidden="true" />
-                Phổ thông trống
+                Còn trống
               </span>
               <span className="seat-legend-item">
-                <span className="legend-swatch vip" aria-hidden="true">
-                  <Crown size={12} />
-                </span>
-                Hạng VIP (+phụ thu)
+                <span className="legend-swatch vip" aria-hidden="true" />
+                VIP{vipExtra > 0 && <span className="mono">+{vipExtra.toLocaleString('vi-VN')} ₫</span>}
               </span>
               <span className="seat-legend-item">
                 <span className="legend-swatch selected" aria-hidden="true">
-                  <Check size={12} />
+                  <Check size={12} strokeWidth={2} />
                 </span>
                 Đang chọn
               </span>
               <span className="seat-legend-item">
                 <span className="legend-swatch my-hold" aria-hidden="true">
-                  <Clock size={12} />
+                  <Clock size={12} strokeWidth={2} />
                 </span>
                 Bạn đang giữ
               </span>
               <span className="seat-legend-item">
                 <span className="legend-swatch other-hold" aria-hidden="true">
-                  <Lock size={12} />
+                  <Lock size={12} strokeWidth={2} />
                 </span>
                 Người khác giữ
               </span>
               <span className="seat-legend-item">
-                <span className="legend-swatch booked" aria-hidden="true">
-                  <X size={12} />
-                </span>
+                <span className="legend-swatch booked" aria-hidden="true" />
                 Đã đặt
               </span>
             </div>
@@ -639,18 +599,16 @@ export default function SeatMapPage({
 
           <aside className="seatmap-summary-panel" aria-labelledby="seat-summary-heading">
             <div className="summary-heading">
-              <h2 id="seat-summary-heading" style={{ fontSize: '1.0625rem', fontWeight: 800 }}>
-                Ghế đã chọn
-              </h2>
-              <span className="summary-count-pill">
-                {selected.length}/{maxSeats} ghế
+              <h2 id="seat-summary-heading">Ghế đã chọn</h2>
+              <span className="summary-count-pill mono" aria-label={`${selected.length} trên tối đa ${maxSeats} ghế`}>
+                {selected.length}/{maxSeats}
               </span>
             </div>
 
             {isTripBookable && (
               <div className="seat-suggest-box" role="group" aria-labelledby="seat-suggest-heading">
                 <div id="seat-suggest-heading" className="seat-suggest-title">
-                  <Sparkles size={15} aria-hidden="true" /> Gợi ý ghế ngồi cạnh nhau
+                  Gợi ý ghế ngồi cạnh nhau
                 </div>
                 <div className="seat-suggest-controls">
                   <label className="seat-suggest-field">
@@ -685,7 +643,7 @@ export default function SeatMapPage({
                     onClick={handleSuggestSeats}
                     disabled={suggesting || submitting}
                   >
-                    {suggesting ? 'Đang tìm...' : 'Gợi ý'}
+                    {suggesting ? 'Đang tìm' : 'Gợi ý'}
                   </button>
                 </div>
               </div>
@@ -693,7 +651,7 @@ export default function SeatMapPage({
 
             {selected.length === 0 ? (
               <div className="summary-empty">
-                Chọn ít nhất 1 ghế còn trống trên sơ đồ bên trái để xem chi tiết giá và giữ chỗ.
+                Chọn một ghế còn trống trên sơ đồ để xem giá
               </div>
             ) : (
               <ul className="selected-seat-list" aria-label="Danh sách ghế đang chọn">
@@ -707,28 +665,26 @@ export default function SeatMapPage({
                     <li key={seat.id} className="selected-seat-row">
                       <div className="selected-seat-info">
                         <span className="selected-seat-code">
-                          Ghế {seat.seatNumber}
+                          <span className="mono">{seat.seatNumber}</span>
                           <span className={`seat-tier-chip ${seat.seatType}`}>
-                            {seat.seatType}
+                            {tierLabel(seat.seatType)}
                           </span>
                         </span>
-                        <span className="selected-seat-sub">
-                          {extra > 0
-                            ? `Giá gốc + phụ thu ${extra.toLocaleString('vi-VN')}₫`
-                            : 'Tiêu chuẩn (không phụ thu)'}
-                        </span>
+                        {extra > 0 && (
+                          <span className="selected-seat-sub">
+                            Gồm phụ thu <span className="mono">{formatVnd(extra)}</span>
+                          </span>
+                        )}
                       </div>
                       <div className="selected-seat-price-col">
-                        <span className="selected-seat-price">
-                          {finalPrice.toLocaleString('vi-VN')}₫
-                        </span>
+                        <span className="selected-seat-price mono">{formatVnd(finalPrice)}</span>
                         <button
                           type="button"
                           className="seat-remove-btn"
                           aria-label={`Bỏ chọn ghế ${seat.seatNumber}`}
                           onClick={() => removeSelectedSeat(seat.id)}
                         >
-                          <X size={15} aria-hidden="true" />
+                          <X size={16} strokeWidth={1.5} aria-hidden="true" />
                         </button>
                       </div>
                     </li>
@@ -739,18 +695,18 @@ export default function SeatMapPage({
 
             <div className="summary-price-breakdown">
               <div className="price-line">
-                <span>Giá vé cơ bản ({selected.length} ghế)</span>
-                <span>{pricingSummary.baseSubtotal.toLocaleString('vi-VN')} VNĐ</span>
+                <span>Giá vé, <span className="mono">{selected.length}</span> ghế</span>
+                <span className="mono">{formatVnd(pricingSummary.baseSubtotal)}</span>
               </div>
-              <div className="price-line">
-                <span>Phụ thu hạng VIP</span>
-                <span>{pricingSummary.vipExtraTotal.toLocaleString('vi-VN')} VNĐ</span>
-              </div>
+              {pricingSummary.vipExtraTotal > 0 && (
+                <div className="price-line">
+                  <span>Phụ thu VIP</span>
+                  <span className="mono">{formatVnd(pricingSummary.vipExtraTotal)}</span>
+                </div>
+              )}
               <div className="price-line total">
-                <span>Tổng tạm tính</span>
-                <span className="total-amount">
-                  {pricingSummary.grandTotal.toLocaleString('vi-VN')} VNĐ
-                </span>
+                <span>Tạm tính</span>
+                <span className="total-amount mono">{formatVnd(pricingSummary.grandTotal)}</span>
               </div>
             </div>
 
@@ -760,12 +716,14 @@ export default function SeatMapPage({
               disabled={selected.length === 0 || submitting || !isTripBookable}
               onClick={holdSelectedAndProceed}
             >
-              {!user ? <LogIn size={18} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
+              {!user && <LogIn size={16} strokeWidth={1.5} aria-hidden="true" />}
               {submitting
-                ? 'Đang khóa ghế...'
+                ? 'Đang giữ ghế'
                 : !user
                   ? 'Đăng nhập để giữ ghế'
-                  : `Giữ ghế & Tiếp tục (${selected.length})`}
+                  : selected.length > 0
+                    ? `Giữ ${selected.length} ghế và tiếp tục`
+                    : 'Giữ ghế và tiếp tục'}
             </button>
 
             {user && myHeldSeats.length > 0 && (
@@ -775,18 +733,14 @@ export default function SeatMapPage({
                 disabled={submitting}
                 onClick={handleReleaseAllMyHolds}
               >
-                <Trash2 size={15} aria-hidden="true" />
-                Hủy giữ tất cả ghế ({myHeldSeats.length})
+                Bỏ giữ <span className="mono">{myHeldSeats.length}</span> ghế đang giữ
               </button>
             )}
 
             <p className="summary-hold-note">
-              <Info size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
-              <span>
-                {user
-                  ? 'Khi nhấn Tiếp tục, hệ thống dùng khóa giao dịch (PESSIMISTIC_WRITE) giữ ghế cho bạn trong 10 phút.'
-                  : 'Bạn có thể xem trước sơ đồ ghế và giá vé; đăng nhập để khóa ghế và điền thông tin hành khách.'}
-              </span>
+              {user
+                ? 'Khi bấm tiếp tục, ghế được khóa riêng cho bạn trong 10 phút. Người khác không giữ được ghế đó trong lúc này.'
+                : 'Bạn có thể xem sơ đồ và giá trước. Đăng nhập để giữ ghế và nhập thông tin hành khách.'}
             </p>
           </aside>
         </div>
@@ -796,11 +750,9 @@ export default function SeatMapPage({
         <div className="seatmap-mobile-bar" role="region" aria-label="Tóm tắt ghế đã chọn">
           <div className="mobile-bar-summary">
             <span className="mobile-bar-seats">
-              {selected.length} ghế: {selected.map((s) => s.seatNumber).join(', ')}
+              {selected.length} ghế: <span className="mono">{selected.map((s) => s.seatNumber).join(', ')}</span>
             </span>
-            <span className="mobile-bar-total">
-              {pricingSummary.grandTotal.toLocaleString('vi-VN')} VNĐ
-            </span>
+            <span className="mobile-bar-total mono">{formatVnd(pricingSummary.grandTotal)}</span>
           </div>
           <button
             type="button"
@@ -808,7 +760,7 @@ export default function SeatMapPage({
             disabled={submitting || !isTripBookable}
             onClick={holdSelectedAndProceed}
           >
-            {submitting ? 'Đang giữ...' : !user ? 'Đăng nhập' : 'Tiếp tục'}
+            {submitting ? 'Đang giữ' : !user ? 'Đăng nhập' : 'Tiếp tục'}
           </button>
         </div>
       )}
