@@ -4,10 +4,10 @@ import com.ticketbooking.model.TripSeat;
 import com.ticketbooking.model.enums.TripSeatStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
@@ -78,25 +78,17 @@ public interface TripSeatRepository extends JpaRepository<TripSeat, Long> {
     @Query("SELECT ts.id FROM TripSeat ts WHERE ts.trip.id = :tripId AND ts.seat.id IN :seatIds ORDER BY ts.id ASC")
     List<Long> findIdsByTripAndSeatIds(@Param("tripId") Long tripId, @Param("seatIds") List<Long> seatIds);
 
-    @Modifying
+    /**
+     * ID các ghế HOLDING đã quá hạn, tăng dần theo ID. Scheduler khóa lại từng lô theo đúng thứ tự ID
+     * (giống mọi luồng khác) thay vì UPDATE hàng loạt quét theo index — tránh deadlock với request người dùng.
+     */
     @Query("""
-        UPDATE TripSeat ts
-        SET ts.status = com.ticketbooking.model.enums.TripSeatStatus.AVAILABLE,
-            ts.lockedByUser = null,
-            ts.lockedUntil = null
+        SELECT ts.id FROM TripSeat ts
         WHERE ts.status = com.ticketbooking.model.enums.TripSeatStatus.HOLDING
           AND ts.lockedUntil < :now
-          AND NOT EXISTS (
-              SELECT 1 FROM Ticket t
-              WHERE t.tripSeat = ts
-                AND t.status = com.ticketbooking.model.enums.TicketStatus.ACTIVE
-                AND t.booking.status IN (
-                    com.ticketbooking.model.enums.BookingStatus.PAID,
-                    com.ticketbooking.model.enums.BookingStatus.PROCESSING
-                )
-          )
+        ORDER BY ts.id ASC
     """)
-    int releaseExpiredHolds(@Param("now") LocalDateTime now);
+    List<Long> findExpiredHoldIds(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query("SELECT ts FROM TripSeat ts JOIN FETCH ts.seat JOIN FETCH ts.trip WHERE ts.id IN :ids")
     List<TripSeat> findAllByIds(@Param("ids") List<Long> ids);

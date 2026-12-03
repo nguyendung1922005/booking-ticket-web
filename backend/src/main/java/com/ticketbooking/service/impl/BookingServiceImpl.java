@@ -51,6 +51,7 @@ public class BookingServiceImpl implements BookingService {
     private final TicketRepository ticketRepository;
     private final BookingExpirationHelper bookingExpirationHelper;
     private final TransactionTemplate transactionTemplate;
+    private final LockRetryExecutor lockRetryExecutor;
 
     @Override
     public BookingResponse createBooking(Long userId, BookingRequest request) {
@@ -75,7 +76,16 @@ public class BookingServiceImpl implements BookingService {
         // Hết hạn các đơn PENDING quá hạn TRƯỚC khi khóa TripSeat để đảm bảo thứ tự khóa chuẩn Booking -> TripSeat
         bookingExpirationHelper.expireStaleBookingsForTripSeats(sortedSeatIds);
 
-        return transactionTemplate.execute(status -> {
+        return lockRetryExecutor.execute("createBooking", () -> transactionTemplate.execute(status -> {
+            // Khóa bi quan theo thứ tự ID tăng dần để tránh deadlock & double-booking.
+            // PHẢI là câu lệnh đầu tiên của transaction: với MySQL REPEATABLE READ, snapshot được tạo ở SELECT
+            // thường đầu tiên. Nếu đọc User/Trip trước, request "Đặt vé" gửi trùng (double-click) sẽ chờ khóa xong
+            // rồi vẫn đọc snapshot cũ ở bước kiểm tra vé ACTIVE -> tạo 2 đơn PENDING cho cùng một ghế.
+            List<TripSeat> tripSeats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(sortedSeatIds);
+            if (tripSeats.size() != sortedSeatIds.size()) {
+                throw new ResourceNotFoundException("Một hoặc nhiều ghế không tồn tại");
+            }
+
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
             if (!Boolean.TRUE.equals(user.getIsActive())) {
@@ -86,12 +96,6 @@ public class BookingServiceImpl implements BookingService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi"));
             if (trip.getStatus() != TripStatus.SCHEDULED) {
                 throw new ConflictException("Chuyến đi đã khởi hành hoặc bị hủy, không thể đặt vé");
-            }
-
-            // Khóa bi quan theo thứ tự ID tăng dần để tránh deadlock & double-booking
-            List<TripSeat> tripSeats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(sortedSeatIds);
-            if (tripSeats.size() != sortedSeatIds.size()) {
-                throw new ResourceNotFoundException("Một hoặc nhiều ghế không tồn tại");
             }
 
             LocalDateTime now = LocalDateTime.now();
@@ -185,9 +189,10 @@ public class BookingServiceImpl implements BookingService {
                         .status(TicketStatus.ACTIVE)
                         .build());
             }
-            List<Ticket> savedTickets = ticketRepository.saveAll(ticketsToSave);
+            // flush trong transaction để vi phạm uk_tickets_active_trip_seat (nếu có) nổ ra tại đây, không phải lúc commit
+            List<Ticket> savedTickets = ticketRepository.saveAllAndFlush(ticketsToSave);
             return toResponse(booking, savedTickets);
-        });
+        }));
     }
 
     @Override

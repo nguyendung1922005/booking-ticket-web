@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -45,6 +46,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -70,6 +72,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BookingConcurrencyIntegrationTest {
 
     private static final long TRIP_ID = 8L;
+    /** Chuyến máy bay 24 ghế: đủ ghế để thử vượt giới hạn giữ ghế mỗi tài khoản. */
+    private static final long FLIGHT_TRIP_ID = 7L;
     private static final String USER_A = "user@ticketbooking.vn";
     private static final String USER_B = "linh.tran@ticketbooking.vn";
 
@@ -355,6 +359,83 @@ class BookingConcurrencyIntegrationTest {
         createBooking(tokenA, TRIP_ID, seat.getId(), "Resale Buyer A");
     }
 
+    @Test
+    void concurrentHoldsBySameUserOnDisjointSeatsCannotExceedPerTripLimit() throws Exception {
+        // 2 request song song của cùng tài khoản, mỗi request 5 ghế khác nhau (giới hạn 8 ghế/chuyến).
+        // Trước khi khóa dòng User, cả hai cùng đếm thấy 0 ghế đang giữ và cùng thành công -> giữ 10 ghế.
+        List<Long> seats = availableSeatIds(FLIGHT_TRIP_ID, 10);
+        String token = jwtTokenProvider.generateToken(USER_A);
+        List<MvcResult> results = runConcurrently(List.of(
+                () -> requestHold("/api/trip-seats/hold", token, FLIGHT_TRIP_ID, seats.subList(0, 5)),
+                () -> requestHold("/api/trip-seats/hold", token, FLIGHT_TRIP_ID, seats.subList(5, 10))));
+
+        assertThat(statuses(results)).containsExactlyInAnyOrder(200, 400);
+        long heldByA = tripSeatRepository.findByTripId(FLIGHT_TRIP_ID).stream()
+                .filter(ts -> ts.getStatus() == TripSeatStatus.HOLDING)
+                .filter(ts -> ts.getLockedByUser() != null && USER_A.equals(ts.getLockedByUser().getEmail()))
+                .count();
+        assertThat(heldByA).isEqualTo(5);
+    }
+
+    @Test
+    void databaseGuardAllowsOnlyOneActiveTicketPerTripSeat() throws Exception {
+        Long seatId = availableSeatIds(1).get(0);
+        String token = jwtTokenProvider.generateToken(USER_A);
+        holdSeat(token, TRIP_ID, seatId);
+        Long bookingId = createBooking(token, TRIP_ID, seatId, "Guard Owner");
+
+        Booking booking = bookingRepository.findById(bookingId).orElseThrow();
+        TripSeat seat = tripSeatRepository.findById(seatId).orElseThrow();
+        Ticket duplicate = Ticket.builder()
+                .ticketCode("TKDUP" + UUID.randomUUID().toString().substring(0, 8))
+                .booking(booking)
+                .tripSeat(seat)
+                .passengerName("Duplicate")
+                .price(BigDecimal.ONE)
+                .status(TicketStatus.ACTIVE)
+                .build();
+        assertThatThrownBy(() -> ticketRepository.saveAndFlush(duplicate))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Vé đã hủy không chiếm chỗ: lưu thêm vé CANCELLED cho cùng ghế vẫn hợp lệ
+        Ticket cancelled = Ticket.builder()
+                .ticketCode("TKCAN" + UUID.randomUUID().toString().substring(0, 8))
+                .booking(booking)
+                .tripSeat(seat)
+                .passengerName("Cancelled")
+                .price(BigDecimal.ONE)
+                .status(TicketStatus.CANCELLED)
+                .build();
+        ticketRepository.saveAndFlush(cancelled);
+    }
+
+    @Test
+    void schedulerReleasesExpiredPlainHoldsButLeavesSeatsOfPendingBookings() throws Exception {
+        List<Long> seats = availableSeatIds(2);
+        Long plainHoldSeat = seats.get(0);
+        Long bookedHoldSeat = seats.get(1);
+        String token = jwtTokenProvider.generateToken(USER_A);
+
+        holdSeat(token, TRIP_ID, plainHoldSeat);
+        holdSeat(token, TRIP_ID, bookedHoldSeat);
+        Long bookingId = createBooking(token, TRIP_ID, bookedHoldSeat, "Pending Buyer");
+
+        // Cả 2 ghế quá hạn giữ, nhưng ghế thứ 2 còn vé ACTIVE của đơn PENDING chưa hết hạn
+        LocalDateTime past = LocalDateTime.now().minusMinutes(1);
+        for (Long id : seats) {
+            TripSeat ts = tripSeatRepository.findById(id).orElseThrow();
+            ts.setLockedUntil(past);
+            tripSeatRepository.saveAndFlush(ts);
+        }
+
+        tripSeatService.releaseExpiredHolds();
+
+        assertAvailable(tripSeatRepository.findById(plainHoldSeat).orElseThrow());
+        assertThat(tripSeatRepository.findById(bookedHoldSeat).orElseThrow().getStatus())
+                .isEqualTo(TripSeatStatus.HOLDING);
+        assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus()).isEqualTo(BookingStatus.PENDING);
+    }
+
     private void expireBookingAndHold(Long bookingId, Long seatId) {
         LocalDateTime expiredAt = LocalDateTime.now().minusMinutes(1);
         Booking booking = bookingRepository.findById(bookingId).orElseThrow();
@@ -411,7 +492,11 @@ class BookingConcurrencyIntegrationTest {
     }
 
     private List<Long> availableSeatIds(int count) {
-        List<Long> seats = tripSeatRepository.findByTripIdAndStatus(TRIP_ID, TripSeatStatus.AVAILABLE).stream()
+        return availableSeatIds(TRIP_ID, count);
+    }
+
+    private List<Long> availableSeatIds(long tripId, int count) {
+        List<Long> seats = tripSeatRepository.findByTripIdAndStatus(tripId, TripSeatStatus.AVAILABLE).stream()
                 .map(TripSeat::getId)
                 .sorted()
                 .limit(count)

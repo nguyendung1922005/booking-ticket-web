@@ -7,9 +7,25 @@ import lombok.*;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "tickets")
+@Table(
+        name = "tickets",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_tickets_active_trip_seat",
+                columnNames = "ticket_active_trip_seat_guard")
+)
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Ticket {
+
+    /**
+     * Cột sinh tự động = trip_seat_id khi vé ACTIVE, NULL khi vé đã hủy. Kèm UNIQUE constraint, DB đảm bảo
+     * mỗi ghế của chuyến chỉ có tối đa MỘT vé ACTIVE — chốt chặn cuối cùng nếu khóa ở tầng ứng dụng bị bỏ sót.
+     * Khớp với database/schema.sql; ứng dụng không bao giờ ghi cột này.
+     */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "ticket_active_trip_seat_guard", insertable = false, updatable = false,
+            columnDefinition = "BIGINT GENERATED ALWAYS AS "
+                    + "(CASE WHEN ticket_status = 'ACTIVE' THEN ticket_trip_seat_id ELSE NULL END)")
+    private Long activeTripSeatGuard;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -37,6 +37,13 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     """)
     List<Long> findActiveBookingIdsByTripSeatIds(@Param("tripSeatIds") List<Long> tripSeatIds);
 
+    @Query("""
+        SELECT DISTINCT t.tripSeat.id FROM Ticket t
+        WHERE t.tripSeat.id IN :tripSeatIds
+          AND t.status = com.ticketbooking.model.enums.TicketStatus.ACTIVE
+    """)
+    List<Long> findTripSeatIdsWithActiveTicket(@Param("tripSeatIds") List<Long> tripSeatIds);
+
     @Query("SELECT COUNT(t) FROM Ticket t WHERE t.status = 'ACTIVE' AND t.booking.createdAt BETWEEN :from AND :to")
     Long countActiveTicketsByDateRange(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

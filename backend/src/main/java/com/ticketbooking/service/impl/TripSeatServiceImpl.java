@@ -23,6 +23,9 @@ import com.ticketbooking.repository.TripSeatRepository;
 import com.ticketbooking.repository.UserRepository;
 import com.ticketbooking.service.TripSeatService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,11 +36,14 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TripSeatServiceImpl implements TripSeatService {
@@ -45,6 +51,8 @@ public class TripSeatServiceImpl implements TripSeatService {
     private static final int HOLD_DURATION_MINUTES = 10;
     /** Số ghế tối đa một tài khoản được giữ cùng lúc trên một chuyến (chống giữ chỗ hàng loạt). */
     static final int MAX_SEATS_PER_BOOKING = 8;
+    private static final int EXPIRED_HOLD_SCAN_LIMIT = 1000;
+    private static final int EXPIRED_HOLD_BATCH_SIZE = 50;
 
     private final TripSeatRepository tripSeatRepository;
     private final TripRepository tripRepository;
@@ -53,6 +61,7 @@ public class TripSeatServiceImpl implements TripSeatService {
     private final TicketRepository ticketRepository;
     private final BookingExpirationHelper bookingExpirationHelper;
     private final TransactionTemplate transactionTemplate;
+    private final LockRetryExecutor lockRetryExecutor;
 
     @Override
     @Transactional(readOnly = true)
@@ -283,13 +292,17 @@ public class TripSeatServiceImpl implements TripSeatService {
         // Hết hạn các đơn PENDING quá hạn TRƯỚC khi mở transaction khóa TripSeat (đảm bảo thứ tự khóa Booking -> TripSeat)
         bookingExpirationHelper.expireStaleBookingsForTripSeats(targetTripSeatIds);
 
-        return transactionTemplate.execute(status -> {
-            User user = userRepository.findById(userId)
+        return lockRetryExecutor.execute("holdSeats", () -> transactionTemplate.execute(status -> {
+            // 1) Khóa User TRƯỚC TIÊN: tuần tự hóa các request giữ ghế song song của cùng tài khoản để bước đếm
+            //    giới hạn ghế bên dưới không bị race. Đây cũng là câu lệnh đầu tiên của transaction, nên với
+            //    MySQL REPEATABLE READ snapshot của các SELECT thường phía sau chỉ được tạo SAU khi đã có khóa.
+            User user = userRepository.findByIdForUpdate(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
             if (!Boolean.TRUE.equals(user.getIsActive())) {
                 throw new UnauthorizedException("Tài khoản của bạn đã bị khóa");
             }
 
+            // 2) Khóa ghế theo thứ tự ID tăng dần (thứ tự khóa chuẩn Booking -> User -> TripSeat)
             List<TripSeat> lockedSeats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(targetTripSeatIds);
             if (lockedSeats.size() != targetTripSeatIds.size()) {
                 throw new ResourceNotFoundException("Một hoặc nhiều ghế không tồn tại");
@@ -382,7 +395,7 @@ public class TripSeatServiceImpl implements TripSeatService {
                             .thenComparingInt(ts -> ts.getSeat().getColIndex()))
                     .map(ts -> toResponse(ts, now, user.getEmail(), false))
                     .collect(Collectors.toList());
-        });
+        }));
     }
 
     @Override
@@ -460,17 +473,54 @@ public class TripSeatServiceImpl implements TripSeatService {
     }
 
     @Override
-    @Scheduled(fixedRate = 30000, initialDelay = 60000)
+    @Scheduled(fixedDelay = 30000, initialDelay = 60000)
     public void releaseExpiredHolds() {
         LocalDateTime now = LocalDateTime.now();
         List<Long> expiredBookingIds = bookingRepository.findExpiredPendingBookingIds(now);
         for (Long bookingId : expiredBookingIds) {
-            bookingExpirationHelper.expireBookingIfExpired(bookingId);
+            try {
+                bookingExpirationHelper.expireBookingIfExpired(bookingId);
+            } catch (PessimisticLockingFailureException ex) {
+                // Đơn đang bị request khác khóa (vd. đang thanh toán) -> để lượt chạy sau xử lý, không chặn các đơn còn lại
+                log.debug("Bỏ qua đơn {} đang bị khóa, sẽ thử lại ở lượt sau", bookingId);
+            }
         }
 
-        transactionTemplate.executeWithoutResult(status ->
-                tripSeatRepository.releaseExpiredHolds(LocalDateTime.now())
-        );
+        List<Long> expiredSeatIds = tripSeatRepository.findExpiredHoldIds(
+                LocalDateTime.now(), PageRequest.of(0, EXPIRED_HOLD_SCAN_LIMIT));
+        for (int from = 0; from < expiredSeatIds.size(); from += EXPIRED_HOLD_BATCH_SIZE) {
+            List<Long> batch = expiredSeatIds.subList(from, Math.min(from + EXPIRED_HOLD_BATCH_SIZE, expiredSeatIds.size()));
+            try {
+                transactionTemplate.executeWithoutResult(status -> releaseExpiredHoldBatch(batch));
+            } catch (PessimisticLockingFailureException ex) {
+                log.debug("Bỏ qua lô ghế hết hạn đang bị khóa, sẽ thử lại ở lượt sau: {}", batch);
+            }
+        }
+    }
+
+    /**
+     * Khóa lô ghế theo thứ tự ID tăng dần (cùng thứ tự với giữ ghế / đặt vé / thanh toán) rồi kiểm tra lại điều kiện
+     * trên dữ liệu đã khóa. Ghế còn vé ACTIVE thuộc đơn nào đó thì để BookingExpirationHelper xử lý theo đơn.
+     */
+    private void releaseExpiredHoldBatch(List<Long> batch) {
+        List<TripSeat> seats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(batch);
+        Set<Long> seatsWithActiveTicket = new HashSet<>(ticketRepository.findTripSeatIdsWithActiveTicket(batch));
+        LocalDateTime now = LocalDateTime.now();
+        List<TripSeat> toRelease = new ArrayList<>();
+        for (TripSeat ts : seats) {
+            boolean stillExpiredHold = ts.getStatus() == TripSeatStatus.HOLDING
+                    && ts.getLockedUntil() != null
+                    && ts.getLockedUntil().isBefore(now);
+            if (stillExpiredHold && !seatsWithActiveTicket.contains(ts.getId())) {
+                ts.setStatus(TripSeatStatus.AVAILABLE);
+                ts.setLockedByUser(null);
+                ts.setLockedUntil(null);
+                toRelease.add(ts);
+            }
+        }
+        if (!toRelease.isEmpty()) {
+            tripSeatRepository.saveAll(toRelease);
+        }
     }
 
     private int resolveAisleAfterCol(int colCount) {
