@@ -21,6 +21,7 @@ import com.ticketbooking.repository.TripRepository;
 import com.ticketbooking.repository.TripSeatRepository;
 import com.ticketbooking.repository.VehicleRepository;
 import com.ticketbooking.service.TripService;
+import com.ticketbooking.util.SearchTextUtil;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -43,8 +43,13 @@ public class TripServiceImpl implements TripService {
     private static final Set<String> VALID_TIME_SLOTS = Set.of(
             "EARLY_MORNING", "MORNING", "AFTERNOON", "EVENING"
     );
+    private static final Set<String> VALID_SORT_FIELDS = Set.of(
+            "departuretime", "arrivaltime", "price", "duration", "availableseats"
+    );
     private static final int DEFAULT_PAGE_SIZE = 8;
     private static final int MAX_PAGE_SIZE = 50;
+    /** Số ngày trước/sau ngày đã chọn dùng để gợi ý lịch giá. */
+    private static final int NEARBY_DATE_RADIUS = 3;
 
     private final TripRepository tripRepository;
     private final TripSeatRepository tripSeatRepository;
@@ -89,13 +94,17 @@ public class TripServiceImpl implements TripService {
                 .hasNext(page + 1 < totalPages)
                 .hasPrevious(page > 0)
                 .facets(buildFacets(allMatched))
+                .nearbyDates(buildNearbyDates(req))
                 .build();
     }
 
     @Override
     @Transactional(readOnly = true)
     public TripSearchOptionsResponse getSearchOptions() {
-        List<Trip> scheduledTrips = tripRepository.findByStatus(TripStatus.SCHEDULED);
+        LocalDateTime now = LocalDateTime.now();
+        List<Trip> scheduledTrips = tripRepository.findByStatus(TripStatus.SCHEDULED).stream()
+                .filter(t -> t.getDepartureTime() != null && !t.getDepartureTime().isBefore(now))
+                .collect(Collectors.toList());
         List<Route> allRoutes = routeRepository.findAll();
         List<Vehicle> allVehicles = vehicleRepository.findAll();
 
@@ -259,16 +268,19 @@ public class TripServiceImpl implements TripService {
         TripStatus targetStatus = resolveTargetStatus(req);
         Set<String> timeSlots = normalizeTimeSlots(req.getDepartureTimeSlots());
 
-        Specification<Trip> spec = buildSpecification(req, fromDateTime, toDateTime, targetStatus);
+        // Mặc định (chỉ tìm chuyến SCHEDULED) thì ẩn các chuyến đã qua giờ khởi hành.
+        LocalDateTime notDepartedBefore = shouldHideDepartedTrips(req) ? LocalDateTime.now() : null;
+
+        Specification<Trip> spec = buildSpecification(req, fromDateTime, toDateTime, targetStatus, notDepartedBefore);
         List<Trip> dbCandidates = tripRepository.findAll(spec);
 
-        String normOrigin = normalizeSearchText(req.getOrigin());
-        String normDestination = normalizeSearchText(req.getDestination());
-        String normKeyword = normalizeSearchText(req.getKeyword());
+        String normOrigin = SearchTextUtil.normalize(req.getOrigin());
+        String normDestination = SearchTextUtil.normalize(req.getDestination());
+        String normKeyword = SearchTextUtil.normalize(req.getKeyword());
 
         List<Trip> textAndSlotFiltered = dbCandidates.stream()
-                .filter(t -> matchesLocation(t.getRoute().getOrigin(), normOrigin))
-                .filter(t -> matchesLocation(t.getRoute().getDestination(), normDestination))
+                .filter(t -> SearchTextUtil.matchesLocation(t.getRoute().getOrigin(), normOrigin))
+                .filter(t -> SearchTextUtil.matchesLocation(t.getRoute().getDestination(), normDestination))
                 .filter(t -> matchesKeyword(t, normKeyword))
                 .filter(t -> matchesTimeSlots(t.getDepartureTime(), timeSlots))
                 .collect(Collectors.toList());
@@ -323,7 +335,7 @@ public class TripServiceImpl implements TripService {
 
         if (req.getSortBy() != null && !req.getSortBy().isBlank()) {
             String s = req.getSortBy().trim().toLowerCase(Locale.ROOT);
-            if (!Set.of("departuretime", "price", "duration", "availableseats").contains(s)) {
+            if (!VALID_SORT_FIELDS.contains(s)) {
                 throw new BadRequestException("Tiêu chí sắp xếp không hợp lệ: " + req.getSortBy());
             }
         }
@@ -333,6 +345,10 @@ public class TripServiceImpl implements TripService {
                 throw new BadRequestException("Hướng sắp xếp không hợp lệ: " + req.getSortDir());
             }
         }
+    }
+
+    private boolean shouldHideDepartedTrips(TripSearchRequest req) {
+        return req.getStatus() == null && !Boolean.TRUE.equals(req.getIncludeAllStatuses());
     }
 
     private TripStatus resolveTargetStatus(TripSearchRequest req) {
@@ -349,7 +365,8 @@ public class TripServiceImpl implements TripService {
             TripSearchRequest req,
             LocalDateTime fromDateTime,
             LocalDateTime toDateTime,
-            TripStatus targetStatus
+            TripStatus targetStatus,
+            LocalDateTime notDepartedBefore
     ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -365,6 +382,9 @@ public class TripServiceImpl implements TripService {
             if (req.getVehicleCode() != null && !req.getVehicleCode().isBlank()) {
                 predicates.add(cb.equal(cb.upper(vehicleJoin.get("code")),
                         req.getVehicleCode().trim().toUpperCase(Locale.ROOT)));
+            }
+            if (notDepartedBefore != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("departureTime"), notDepartedBefore));
             }
             if (fromDateTime != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("departureTime"), fromDateTime));
@@ -412,21 +432,6 @@ public class TripServiceImpl implements TripService {
         return "EVENING";
     }
 
-    private boolean matchesLocation(String candidate, String normalizedQuery) {
-        if (normalizedQuery.isEmpty()) {
-            return true;
-        }
-        String normCandidate = normalizeSearchText(candidate);
-        if (normCandidate.contains(normalizedQuery)) {
-            return true;
-        }
-        if ((normalizedQuery.equals("hcm") || normalizedQuery.equals("tphcm") || normalizedQuery.equals("sai gon"))
-                && normCandidate.contains("ho chi minh")) {
-            return true;
-        }
-        return false;
-    }
-
     private boolean matchesKeyword(Trip trip, String normalizedKeyword) {
         if (normalizedKeyword.isEmpty()) {
             return true;
@@ -437,7 +442,7 @@ public class TripServiceImpl implements TripService {
                 trip.getRoute().getOrigin(),
                 trip.getRoute().getDestination()
         );
-        return normalizeSearchText(combined).contains(normalizedKeyword);
+        return SearchTextUtil.matchesAllTokens(combined, normalizedKeyword);
     }
 
     private boolean matchesSeatRequirements(TripResponse resp, Integer minSeats, SeatType seatType) {
@@ -459,6 +464,7 @@ public class TripServiceImpl implements TripService {
         boolean desc = sortDir != null && sortDir.trim().equalsIgnoreCase("desc");
 
         Comparator<TripResponse> comparator = switch (field) {
+            case "arrivaltime" -> Comparator.comparing(TripResponse::getArrivalTime, Comparator.nullsLast(Comparator.naturalOrder()));
             case "price" -> Comparator.comparing(TripResponse::getBasePrice, Comparator.nullsLast(Comparator.naturalOrder()));
             case "duration" -> Comparator.comparing(TripResponse::getDurationMinutes, Comparator.nullsLast(Comparator.naturalOrder()));
             case "availableseats" -> Comparator.comparingInt(TripResponse::getAvailableSeats);
@@ -502,6 +508,54 @@ public class TripServiceImpl implements TripService {
                 .busCount(busCount)
                 .timeSlotCounts(timeSlotCounts)
                 .build();
+    }
+
+    /**
+     * Lịch giá các ngày lân cận: chỉ tính khi người dùng tìm đúng một ngày khởi hành.
+     * Giữ nguyên các bộ lọc khác, chỉ nới khoảng ngày ra ±NEARBY_DATE_RADIUS ngày
+     * (không lùi về trước hôm nay).
+     */
+    private List<TripSearchPageResponse.DateSuggestion> buildNearbyDates(TripSearchRequest req) {
+        LocalDate startDate = req.getDepartureDateFrom() != null ? req.getDepartureDateFrom() : req.getDepartureDate();
+        LocalDate endDate = req.getDepartureDateTo() != null ? req.getDepartureDateTo() : req.getDepartureDate();
+        if (startDate == null || !startDate.equals(endDate)) {
+            return List.of();
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDate windowStart = startDate.minusDays(NEARBY_DATE_RADIUS);
+        if (windowStart.isBefore(today)) {
+            windowStart = today;
+        }
+        LocalDate windowEnd = startDate.plusDays(NEARBY_DATE_RADIUS);
+        if (windowEnd.isBefore(windowStart)) {
+            return List.of();
+        }
+
+        TripSearchRequest windowReq = req.toBuilder()
+                .departureDate(null)
+                .departureDateFrom(windowStart)
+                .departureDateTo(windowEnd)
+                .build();
+        Map<LocalDate, List<TripResponse>> byDate = evaluateSearch(windowReq).matchedTrips().stream()
+                .collect(Collectors.groupingBy(t -> t.getDepartureTime().toLocalDate()));
+
+        List<TripSearchPageResponse.DateSuggestion> suggestions = new ArrayList<>();
+        for (LocalDate d = windowStart; !d.isAfter(windowEnd); d = d.plusDays(1)) {
+            List<TripResponse> trips = byDate.getOrDefault(d, List.of());
+            BigDecimal minPrice = trips.stream()
+                    .map(TripResponse::getBasePrice)
+                    .filter(Objects::nonNull)
+                    .min(Comparator.naturalOrder())
+                    .orElse(null);
+            suggestions.add(TripSearchPageResponse.DateSuggestion.builder()
+                    .date(d)
+                    .tripCount(trips.size())
+                    .minPrice(minPrice)
+                    .selected(d.equals(startDate))
+                    .build());
+        }
+        return suggestions;
     }
 
     private List<TripResponse> toResponsesBatch(List<Trip> trips) {
@@ -555,22 +609,6 @@ public class TripServiceImpl implements TripService {
                 .maxSeatPrice(maxSeatPrice)
                 .totalSeats(t.getVehicle().getTotalSeats())
                 .build();
-    }
-
-    private static String normalizeSearchText(String input) {
-        if (input == null) {
-            return "";
-        }
-        String trimmed = input.trim().toLowerCase(Locale.ROOT);
-        if (trimmed.isEmpty()) {
-            return "";
-        }
-        String replaced = trimmed.replace('đ', 'd');
-        String decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD);
-        return decomposed.replaceAll("\\p{M}+", "")
-                .replaceAll("[^a-z0-9\\s]", " ")
-                .replaceAll("\\s+", " ")
-                .trim();
     }
 
     private record SearchEvaluation(List<TripResponse> matchedTrips) {

@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +23,21 @@ public class TripSearchPageResponse {
     private boolean hasNext;
     private boolean hasPrevious;
     private SearchFacets facets;
+
+    /** Lịch giá ±3 ngày quanh ngày đã chọn (rỗng nếu không tìm theo đúng một ngày). */
+    @Builder.Default
+    private List<DateSuggestion> nearbyDates = List.of();
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class DateSuggestion {
+        private LocalDate date;
+        private long tripCount;
+        private BigDecimal minPrice;
+        private boolean selected;
+    }
 
     @Data
     @Builder

@@ -19,7 +19,9 @@ INSERT INTO trips (trip_id, trip_route_id, trip_vehicle_id, trip_departure_time,
     (8, 1, 1, '2035-06-16 00:00:00', '2035-06-16 02:00:00', 1100000, 'SCHEDULED'),
     (9, 1, 1, '2035-06-15 10:00:00', '2035-06-15 12:00:00', 800000, 'DEPARTED'),
     (10, 3, 2, '2035-06-15 08:00:00', '2035-06-15 21:00:00', 280000, 'SCHEDULED'),
-    (11, 4, 2, '2035-06-15 09:00:00', '2035-06-16 05:00:00', 350000, 'SCHEDULED');
+    (11, 4, 2, '2035-06-15 09:00:00', '2035-06-16 05:00:00', 350000, 'SCHEDULED'),
+    -- Chuyến SCHEDULED nhưng đã qua giờ khởi hành: phải bị ẩn khỏi kết quả mặc định.
+    (12, 3, 2, '2020-01-10 08:00:00', '2020-01-10 21:00:00', 100000, 'SCHEDULED');
 
 INSERT INTO seats (seat_id, seat_vehicle_id, seat_number, seat_type, seat_row_index, seat_col_index, seat_extra_price) VALUES
     (1, 1, 'A1', 'VIP', 0, 0, 150000),

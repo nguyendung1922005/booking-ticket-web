@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class TripSearchRequest {
@@ -47,7 +47,7 @@ public class TripSearchRequest {
     private Boolean includeAllStatuses;
 
     /**
-     * Sắp xếp theo: departureTime (mặc định), price, duration, availableSeats.
+     * Sắp xếp theo: departureTime (mặc định), arrivalTime, price, duration, availableSeats.
      */
     private String sortBy;
 

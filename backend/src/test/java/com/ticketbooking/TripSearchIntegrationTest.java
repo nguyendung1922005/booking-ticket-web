@@ -185,6 +185,96 @@ class TripSearchIntegrationTest {
                 .andExpect(jsonPath("$.data.facets.busCount").value(0));
     }
 
+    @Test
+    void scheduledTripsThatAlreadyDepartedAreHiddenUnlessAllStatusesRequested() throws Exception {
+        searchPaged("""
+                {"vehicleCode":"QA200","destination":"Đà Nẵng"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(10)));
+
+        searchPaged("""
+                {"vehicleCode":"QA200","destination":"Đà Nẵng","includeAllStatuses":true}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(12, 10)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("locationAliases")
+    void abbreviationsAirportCodesAndCompactNamesMatchLocations(String origin, String destination,
+                                                               List<Integer> tripIds) throws Exception {
+        mockMvc.perform(get("/api/trips/search")
+                        .param("origin", origin)
+                        .param("destination", destination)
+                        .param("departureDate", "2035-06-15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id", contains(tripIds.toArray(Integer[]::new))));
+    }
+
+    private static Stream<Arguments> locationAliases() {
+        return Stream.of(
+                Arguments.of("HN", "SGN", List.of(2, 3, 4, 5, 6, 7)),
+                Arguments.of("hanoi", "Thành phố Hồ Chí Minh", List.of(2, 3, 4, 5, 6, 7)),
+                Arguments.of("han", "dad", List.of(10)),
+                Arguments.of("Sài Gòn", "Hà Nội", List.of(11))
+        );
+    }
+
+    @Test
+    void keywordMatchesEveryWordInAnyOrder() throws Exception {
+        searchPaged("""
+                {"keyword":"nẵng qa200"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(10)));
+
+        searchPaged("""
+                {"keyword":"qa200 hue"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty());
+    }
+
+    @Test
+    void sortingByArrivalTimeOrdersEarliestArrivalFirst() throws Exception {
+        searchPaged("""
+                {"vehicleType":"BUS","sortBy":"arrivalTime","sortDir":"asc"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(10, 3, 11, 7)));
+    }
+
+    @Test
+    void singleDateSearchReturnsNearbyDatePriceCalendarWithSameFilters() throws Exception {
+        searchPaged("""
+                {"origin":"Hà Nội","destination":"hcm","vehicleType":"FLIGHT","departureDate":"2035-06-15"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].id", contains(2, 4, 5, 6)))
+                .andExpect(jsonPath("$.data.nearbyDates.length()").value(7))
+                .andExpect(jsonPath("$.data.nearbyDates[0].date").value("2035-06-12"))
+                .andExpect(jsonPath("$.data.nearbyDates[0].tripCount").value(0))
+                .andExpect(jsonPath("$.data.nearbyDates[0].minPrice").doesNotExist())
+                .andExpect(jsonPath("$.data.nearbyDates[2].date").value("2035-06-14"))
+                .andExpect(jsonPath("$.data.nearbyDates[2].tripCount").value(1))
+                .andExpect(jsonPath("$.data.nearbyDates[2].minPrice").value(1200000))
+                .andExpect(jsonPath("$.data.nearbyDates[3].selected").value(true))
+                .andExpect(jsonPath("$.data.nearbyDates[3].tripCount").value(4))
+                .andExpect(jsonPath("$.data.nearbyDates[3].minPrice").value(900000))
+                .andExpect(jsonPath("$.data.nearbyDates[4].tripCount").value(1))
+                .andExpect(jsonPath("$.data.nearbyDates[4].minPrice").value(1100000));
+    }
+
+    @Test
+    void dateRangeSearchDoesNotReturnNearbyDates() throws Exception {
+        searchPaged("""
+                {"departureDateFrom":"2035-06-15","departureDateTo":"2035-06-16"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nearbyDates").isEmpty());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"minPrice\":-1}",

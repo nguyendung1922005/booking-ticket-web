@@ -4,6 +4,7 @@ import { tripApi } from '../api/tripApi';
 import HeroSearchWidget from '../components/HeroSearchWidget';
 import AdvancedFilterSidebar from '../components/AdvancedFilterSidebar';
 import TripCard from '../components/TripCard';
+import DateSuggestionStrip from '../components/DateSuggestionStrip';
 import {
   EMPTY_FLIGHT_LEG,
   FLIGHT_TYPES,
@@ -39,7 +40,25 @@ const DEFAULT_CRITERIA = {
   size: 8,
 };
 
-const EMPTY_PAGE = { content: [], page: 0, totalElements: 0, totalPages: 0, facets: null };
+const EMPTY_PAGE = { content: [], page: 0, totalElements: 0, totalPages: 0, facets: null, nearbyDates: [] };
+
+/** Đổi ngày khởi hành của tiêu chí hiện tại (hoặc của chặng bay đang xem) sang `date`. */
+function withSearchDate(criteria, date) {
+  const next = { ...criteria, page: 0 };
+  if (getFlightLegs(criteria).length > 0) {
+    if (criteria.activeLeg === 0) next.departureDateFrom = date;
+    else if (criteria.flightType === 'roundtrip') next.returnDate = date;
+    else {
+      next.extraLegs = criteria.extraLegs.map((leg, idx) =>
+        idx === criteria.activeLeg - 1 ? { ...leg, date } : leg
+      );
+    }
+    return next;
+  }
+  next.departureDateFrom = date;
+  next.departureDateTo = criteria.vehicleType === 'FLIGHT' && !criteria.flightDateRange ? '' : date;
+  return next;
+}
 
 const legDateFormatter = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'UTC' });
 
@@ -589,6 +608,7 @@ export default function SearchPage({ onSelectTrip }) {
               >
                 <option value="departureTime:asc">Khởi hành sớm nhất</option>
                 <option value="departureTime:desc">Khởi hành muộn nhất</option>
+                <option value="arrivalTime:asc">Đến nơi sớm nhất</option>
                 <option value="price:asc">Giá vé thấp nhất</option>
                 <option value="price:desc">Giá vé cao nhất</option>
                 <option value="duration:asc">Di chuyển nhanh nhất</option>
@@ -608,6 +628,12 @@ export default function SearchPage({ onSelectTrip }) {
               </select>
             </div>
           </div>
+
+          <DateSuggestionStrip
+            dates={pageData.nearbyDates}
+            disabled={loading}
+            onSelectDate={(date) => executeSearch(withSearchDate(appliedCriteria, date))}
+          />
 
           {activeChips.length > 0 && (
             <div className="active-chips-bar" aria-label="Các bộ lọc đang áp dụng">
@@ -649,6 +675,11 @@ export default function SearchPage({ onSelectTrip }) {
               <p>{resultLegs.length > 0
                 ? 'Không tìm thấy chuyến bay nào cho chặng này.'
                 : 'Không tìm thấy chuyến đi nào khớp với bộ lọc hiện tại.'}</p>
+              {pageData.nearbyDates?.some((d) => d.tripCount > 0) && (
+                <p className="search-empty-hint">
+                  Các ngày lân cận vẫn còn chuyến — chọn một ngày trong lịch giá phía trên.
+                </p>
+              )}
               <button type="button" className="btn-secondary" onClick={handleResetAll}>
                 Xóa tất cả bộ lọc để xem toàn bộ chuyến đi
               </button>
