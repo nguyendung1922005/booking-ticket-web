@@ -33,6 +33,10 @@ public interface TripSeatRepository extends JpaRepository<TripSeat, Long> {
 
     List<TripSeat> findByTripIdAndStatus(Long tripId, TripSeatStatus status);
 
+    boolean existsByTripIdAndStatusNot(Long tripId, TripSeatStatus status);
+
+    void deleteByTripId(Long tripId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("SELECT ts FROM TripSeat ts WHERE ts.id = :id")

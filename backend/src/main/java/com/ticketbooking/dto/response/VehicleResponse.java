@@ -12,4 +12,5 @@ public class VehicleResponse {
     private Integer totalSeats;
     private long standardSeatCount;
     private long vipSeatCount;
+    private long tripCount;
 }

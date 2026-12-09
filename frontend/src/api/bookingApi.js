@@ -17,7 +17,12 @@ export const paymentApi = {
 };
 
 export const ticketApi = {
+  getMyTickets: () => client.get('/tickets/my'),
   getByBooking: (bookingId) => client.get(`/tickets/booking/${bookingId}`),
   getById: (id) => client.get(`/tickets/${id}`),
+  getByCode: (code) => client.get(`/tickets/code/${encodeURIComponent(code)}`),
+  downloadPdf: (id) => client.get(`/tickets/${id}/pdf`, { responseType: 'blob' }),
+  downloadBookingPdf: (bookingId) =>
+    client.get(`/tickets/booking/${bookingId}/pdf`, { responseType: 'blob' }),
   cancel: (id) => client.delete(`/tickets/${id}/cancel`),
 };

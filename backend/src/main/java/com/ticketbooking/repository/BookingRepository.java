@@ -52,11 +52,52 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("SELECT b FROM Booking b WHERE b.trip.id = :tripId AND b.status = :status")
     List<Booking> findByTripIdAndStatus(@Param("tripId") Long tripId, @Param("status") BookingStatus status);
 
+    boolean existsByTripId(Long tripId);
+
+    @Query("""
+        SELECT b FROM Booking b
+        JOIN FETCH b.trip t
+        JOIN FETCH t.route
+        JOIN FETCH t.vehicle
+        JOIN FETCH b.user
+        ORDER BY b.createdAt DESC
+    """)
+    List<Booking> findAllWithDetailsOrderByCreatedAtDesc();
+
+    @Query("""
+        SELECT b FROM Booking b
+        JOIN FETCH b.trip t
+        JOIN FETCH t.route
+        JOIN FETCH t.vehicle
+        JOIN FETCH b.user
+        WHERE b.status = :status
+        ORDER BY b.createdAt DESC
+    """)
+    List<Booking> findByStatusWithDetailsOrderByCreatedAtDesc(@Param("status") BookingStatus status);
+
+    @Query("""
+        SELECT b FROM Booking b
+        JOIN FETCH b.trip t
+        JOIN FETCH t.route
+        JOIN FETCH t.vehicle
+        WHERE b.status = com.ticketbooking.model.enums.BookingStatus.PAID
+          AND b.createdAt BETWEEN :from AND :to
+        ORDER BY b.createdAt ASC
+    """)
+    List<Booking> findPaidBookingsInRange(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
     // Thống kê doanh thu
     @Query("SELECT COALESCE(SUM(b.totalAmount), 0) FROM Booking b " +
-           "WHERE b.status = 'PAID' AND b.createdAt BETWEEN :from AND :to")
+           "WHERE b.status = com.ticketbooking.model.enums.BookingStatus.PAID AND b.createdAt BETWEEN :from AND :to")
     java.math.BigDecimal sumRevenueByDateRange(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    @Query("SELECT COUNT(b) FROM Booking b WHERE b.status = 'PAID' AND b.createdAt BETWEEN :from AND :to")
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.status = com.ticketbooking.model.enums.BookingStatus.PAID AND b.createdAt BETWEEN :from AND :to")
     Long countPaidBookings(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.status = :status AND b.createdAt BETWEEN :from AND :to")
+    Long countByStatusAndDateRange(
+            @Param("status") BookingStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
 }

@@ -1,5 +1,6 @@
 package com.ticketbooking.controller;
 
+import com.ticketbooking.dto.request.TripRequest;
 import com.ticketbooking.dto.request.TripSearchRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.SeatMapResponse;
@@ -101,16 +102,16 @@ public class TripController {
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     @Operation(summary = "[ADMIN] Tạo chuyến đi mới")
-    public ResponseEntity<ApiResponse<TripResponse>> createTrip(@RequestBody com.ticketbooking.model.Trip trip) {
-        return ResponseEntity.ok(ApiResponse.ok(tripService.createTrip(trip)));
+    public ResponseEntity<ApiResponse<TripResponse>> createTrip(@RequestBody TripRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã tạo chuyến đi mới", tripService.createTrip(request)));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}")
     @Operation(summary = "[ADMIN] Cập nhật chuyến đi")
     public ResponseEntity<ApiResponse<TripResponse>> updateTrip(@PathVariable Long id,
-            @RequestBody com.ticketbooking.model.Trip trip) {
-        return ResponseEntity.ok(ApiResponse.ok(tripService.updateTrip(id, trip)));
+            @RequestBody TripRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật chuyến đi", tripService.updateTrip(id, request)));
     }
 
     @PreAuthorize("hasRole('ADMIN')")

@@ -5,6 +5,7 @@ import com.ticketbooking.exception.ConflictException;
 import com.ticketbooking.exception.ResourceNotFoundException;
 import com.ticketbooking.model.Booking;
 import com.ticketbooking.model.Ticket;
+import com.ticketbooking.model.Trip;
 import com.ticketbooking.model.TripSeat;
 import com.ticketbooking.model.enums.BookingStatus;
 import com.ticketbooking.model.enums.TicketStatus;
@@ -14,12 +15,15 @@ import com.ticketbooking.repository.BookingRepository;
 import com.ticketbooking.repository.TicketRepository;
 import com.ticketbooking.repository.TripSeatRepository;
 import com.ticketbooking.service.TicketService;
+import com.ticketbooking.util.TicketPdfGenerator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,6 +33,15 @@ public class TicketServiceImpl implements TicketService {
     private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
     private final TripSeatRepository tripSeatRepository;
+    private final TicketPdfGenerator ticketPdfGenerator;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TicketResponse> getMyTickets(Long userId) {
+        return ticketRepository.findByUserIdWithDetails(userId).stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -46,12 +59,60 @@ public class TicketServiceImpl implements TicketService {
     @Override
     @Transactional(readOnly = true)
     public TicketResponse getTicketById(Long id, Long userId, boolean isAdmin) {
-        Ticket ticket = ticketRepository.findById(id)
+        Ticket ticket = ticketRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé"));
         if (!isAdmin && !ticket.getBooking().getUser().getId().equals(userId)) {
             throw new AccessDeniedException("Bạn không có quyền xem vé này");
         }
         return toResponse(ticket);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TicketResponse getTicketByCode(String ticketCode, Long userId, boolean isAdmin) {
+        Ticket ticket = ticketRepository.findByTicketCodeWithDetails(ticketCode != null ? ticketCode.trim() : "")
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé với mã: " + ticketCode));
+        if (!isAdmin && !ticket.getBooking().getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Bạn không có quyền xem vé này");
+        }
+        return toResponse(ticket);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateTicketPdf(Long id, Long userId, boolean isAdmin) {
+        Ticket ticket = ticketRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vé"));
+        if (!isAdmin && !ticket.getBooking().getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Bạn không có quyền xuất PDF vé này");
+        }
+        if (ticket.getBooking().getStatus() != BookingStatus.PAID) {
+            throw new ConflictException("Chỉ có thể xuất thẻ lên chuyến cho đơn đặt vé đã thanh toán");
+        }
+        if (ticket.getStatus() != TicketStatus.ACTIVE) {
+            throw new ConflictException("Vé đã bị hủy, không thể xuất thẻ lên chuyến");
+        }
+        return ticketPdfGenerator.generateTicketPdf(ticket);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generateBookingPdf(Long bookingId, Long userId, boolean isAdmin) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt vé"));
+        if (!isAdmin && !booking.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Bạn không có quyền xuất PDF đơn đặt vé này");
+        }
+        if (booking.getStatus() != BookingStatus.PAID) {
+            throw new ConflictException("Chỉ có thể xuất thẻ lên chuyến cho đơn đặt vé đã thanh toán");
+        }
+        List<Ticket> activeTickets = ticketRepository.findByBookingIdWithTripSeat(bookingId).stream()
+                .filter(t -> t.getStatus() == TicketStatus.ACTIVE)
+                .toList();
+        if (activeTickets.isEmpty()) {
+            throw new ConflictException("Đơn đặt vé không còn vé hiệu lực để xuất PDF");
+        }
+        return ticketPdfGenerator.generateBookingPdf(booking, activeTickets);
     }
 
     @Override
@@ -95,18 +156,32 @@ public class TicketServiceImpl implements TicketService {
         tripSeatRepository.save(tripSeat);
 
         List<Ticket> bookingTickets = ticketRepository.findByBookingId(booking.getId());
-        boolean allCancelled = bookingTickets.stream().allMatch(t -> t.getStatus() == TicketStatus.CANCELLED);
-        if (allCancelled) {
+        List<Ticket> remainingActive = bookingTickets.stream()
+                .filter(t -> t.getStatus() == TicketStatus.ACTIVE)
+                .toList();
+        if (remainingActive.isEmpty()) {
             booking.setStatus(BookingStatus.CANCELLED);
-            bookingRepository.save(booking);
+        } else {
+            BigDecimal updatedTotal = remainingActive.stream()
+                    .map(Ticket::getPrice)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            booking.setTotalAmount(updatedTotal);
         }
+        bookingRepository.save(booking);
     }
 
     private TicketResponse toResponse(Ticket t) {
+        Booking booking = t.getBooking();
+        Trip trip = booking.getTrip();
         return TicketResponse.builder()
                 .id(t.getId())
                 .ticketCode(t.getTicketCode())
-                .bookingCode(t.getBooking().getBookingCode())
+                .bookingId(booking.getId())
+                .bookingCode(booking.getBookingCode())
+                .bookingStatus(booking.getStatus())
+                .tripId(trip.getId())
+                .tripStatus(trip.getStatus())
                 .seatNumber(t.getTripSeat().getSeat().getSeatNumber())
                 .seatType(t.getTripSeat().getSeat().getSeatType().name())
                 .passengerName(t.getPassengerName())
@@ -114,10 +189,13 @@ public class TicketServiceImpl implements TicketService {
                 .passengerIdCard(t.getPassengerIdCard())
                 .price(t.getPrice())
                 .status(t.getStatus())
-                .origin(t.getBooking().getTrip().getRoute().getOrigin())
-                .destination(t.getBooking().getTrip().getRoute().getDestination())
-                .departureTime(t.getBooking().getTrip().getDepartureTime().toString())
-                .vehicleName(t.getBooking().getTrip().getVehicle().getName())
+                .origin(trip.getRoute().getOrigin())
+                .destination(trip.getRoute().getDestination())
+                .departureTime(trip.getDepartureTime().toString())
+                .arrivalTime(trip.getArrivalTime() != null ? trip.getArrivalTime().toString() : null)
+                .vehicleName(trip.getVehicle().getName())
+                .vehicleCode(trip.getVehicle().getCode())
+                .vehicleType(trip.getVehicle().getType())
                 .build();
     }
 }

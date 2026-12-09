@@ -222,6 +222,17 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getAllBookings(BookingStatus status) {
+        List<Booking> bookings = status != null
+                ? bookingRepository.findByStatusWithDetailsOrderByCreatedAtDesc(status)
+                : bookingRepository.findAllWithDetailsOrderByCreatedAtDesc();
+        return bookings.stream()
+                .map(b -> toResponse(b, ticketRepository.findByBookingIdWithTripSeat(b.getId())))
+                .collect(Collectors.toList());
+    }
+
+    @Override
     @Transactional
     public void cancelBooking(Long id, Long userId, boolean isAdmin) {
         Booking b = bookingRepository.findByIdForUpdate(id)
@@ -275,7 +286,11 @@ public class BookingServiceImpl implements BookingService {
         List<TicketResponse> ticketResponses = tickets.stream().map(t -> TicketResponse.builder()
                 .id(t.getId())
                 .ticketCode(t.getTicketCode())
+                .bookingId(b.getId())
                 .bookingCode(b.getBookingCode())
+                .bookingStatus(b.getStatus())
+                .tripId(b.getTrip().getId())
+                .tripStatus(b.getTrip().getStatus())
                 .seatNumber(t.getTripSeat().getSeat().getSeatNumber())
                 .seatType(t.getTripSeat().getSeat().getSeatType().name())
                 .passengerName(t.getPassengerName())
@@ -286,7 +301,10 @@ public class BookingServiceImpl implements BookingService {
                 .origin(b.getTrip().getRoute().getOrigin())
                 .destination(b.getTrip().getRoute().getDestination())
                 .departureTime(b.getTrip().getDepartureTime().toString())
+                .arrivalTime(b.getTrip().getArrivalTime() != null ? b.getTrip().getArrivalTime().toString() : null)
                 .vehicleName(b.getTrip().getVehicle().getName())
+                .vehicleCode(b.getTrip().getVehicle().getCode())
+                .vehicleType(b.getTrip().getVehicle().getType())
                 .build()).collect(Collectors.toList());
 
         return BookingResponse.builder()

@@ -1,10 +1,12 @@
 package com.ticketbooking.service.impl;
 
+import com.ticketbooking.dto.request.TripRequest;
 import com.ticketbooking.dto.request.TripSearchRequest;
 import com.ticketbooking.dto.response.TripResponse;
 import com.ticketbooking.dto.response.TripSearchOptionsResponse;
 import com.ticketbooking.dto.response.TripSearchPageResponse;
 import com.ticketbooking.exception.BadRequestException;
+import com.ticketbooking.exception.ConflictException;
 import com.ticketbooking.exception.ResourceNotFoundException;
 import com.ticketbooking.model.Route;
 import com.ticketbooking.model.Seat;
@@ -15,6 +17,7 @@ import com.ticketbooking.model.enums.SeatType;
 import com.ticketbooking.model.enums.TripSeatStatus;
 import com.ticketbooking.model.enums.TripStatus;
 import com.ticketbooking.model.enums.VehicleType;
+import com.ticketbooking.repository.BookingRepository;
 import com.ticketbooking.repository.RouteRepository;
 import com.ticketbooking.repository.SeatRepository;
 import com.ticketbooking.repository.TripRepository;
@@ -56,6 +59,7 @@ public class TripServiceImpl implements TripService {
     private final RouteRepository routeRepository;
     private final VehicleRepository vehicleRepository;
     private final SeatRepository seatRepository;
+    private final BookingRepository bookingRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -201,59 +205,178 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional(readOnly = true)
     public List<TripResponse> getAllTrips() {
-        return toResponsesBatch(tripRepository.findAll());
+        return tripRepository.findAll().stream()
+                .sorted(Comparator.comparing(Trip::getDepartureTime, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Trip::getId, Comparator.reverseOrder()))
+                .collect(Collectors.collectingAndThen(Collectors.toList(), this::toResponsesBatch));
     }
 
     @Override
     @Transactional
-    public TripResponse createTrip(Trip trip) {
-        if (trip.getRoute() != null && trip.getRoute().getId() != null) {
-            Route route = routeRepository.findById(trip.getRoute().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tuyến đường"));
-            trip.setRoute(route);
+    public TripResponse createTrip(TripRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Thông tin chuyến đi không được để trống");
         }
-        if (trip.getVehicle() != null && trip.getVehicle().getId() != null) {
-            Vehicle vehicle = vehicleRepository.findById(trip.getVehicle().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phương tiện"));
-            trip.setVehicle(vehicle);
+        Long routeId = request.resolveRouteId();
+        Long vehicleId = request.resolveVehicleId();
+        if (routeId == null) {
+            throw new BadRequestException("Vui lòng chọn tuyến đường");
         }
+        if (vehicleId == null) {
+            throw new BadRequestException("Vui lòng chọn phương tiện");
+        }
+        if (request.getDepartureTime() == null) {
+            throw new BadRequestException("Thời gian khởi hành không được để trống");
+        }
+        if (request.getBasePrice() == null || request.getBasePrice().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BadRequestException("Giá vé cơ bản phải lớn hơn hoặc bằng 0");
+        }
+
+        Route route = routeRepository.findById(routeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tuyến đường"));
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phương tiện"));
+
+        LocalDateTime departure = request.getDepartureTime();
+        LocalDateTime arrival = request.getArrivalTime() != null
+                ? request.getArrivalTime()
+                : departure.plusMinutes(route.getDurationMinutes());
+        if (!arrival.isAfter(departure)) {
+            throw new BadRequestException("Thời gian đến phải sau thời gian khởi hành");
+        }
+
+        Trip trip = Trip.builder()
+                .route(route)
+                .vehicle(vehicle)
+                .departureTime(departure)
+                .arrivalTime(arrival)
+                .basePrice(request.getBasePrice())
+                .status(request.getStatus() != null ? request.getStatus() : TripStatus.SCHEDULED)
+                .build();
+
         Trip saved = tripRepository.save(trip);
-        List<Seat> vehicleSeats = seatRepository.findByVehicleIdOrderByRowIndexAscColIndexAsc(saved.getVehicle().getId());
-        if (!vehicleSeats.isEmpty()) {
-            List<TripSeat> generated = vehicleSeats.stream()
-                    .map(seat -> {
-                        BigDecimal extra = seat.getExtraPrice() != null ? seat.getExtraPrice() : BigDecimal.ZERO;
-                        return TripSeat.builder()
-                                .trip(saved)
-                                .seat(seat)
-                                .status(TripSeatStatus.AVAILABLE)
-                                .finalPrice(saved.getBasePrice().add(extra))
-                                .build();
-                    })
-                    .collect(Collectors.toList());
-            tripSeatRepository.saveAll(generated);
-        }
+        generateTripSeats(saved, vehicle);
         Trip reloaded = tripRepository.findById(saved.getId()).orElse(saved);
         return toResponsesBatch(List.of(reloaded)).get(0);
     }
 
     @Override
     @Transactional
-    public TripResponse updateTrip(Long id, Trip updated) {
+    public TripResponse updateTrip(Long id, TripRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Thông tin cập nhật chuyến đi không được để trống");
+        }
         Trip trip = tripRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi"));
-        if (updated.getDepartureTime() != null) trip.setDepartureTime(updated.getDepartureTime());
-        if (updated.getArrivalTime() != null) trip.setArrivalTime(updated.getArrivalTime());
-        if (updated.getBasePrice() != null) trip.setBasePrice(updated.getBasePrice());
-        if (updated.getStatus() != null) trip.setStatus(updated.getStatus());
+
+        Long newRouteId = request.resolveRouteId();
+        if (newRouteId != null && !newRouteId.equals(trip.getRoute().getId())) {
+            Route route = routeRepository.findById(newRouteId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tuyến đường"));
+            trip.setRoute(route);
+        }
+
+        Long newVehicleId = request.resolveVehicleId();
+        boolean vehicleChanged = newVehicleId != null && !newVehicleId.equals(trip.getVehicle().getId());
+        if (vehicleChanged) {
+            if (bookingRepository.existsByTripId(id)
+                    || tripSeatRepository.existsByTripIdAndStatusNot(id, TripSeatStatus.AVAILABLE)) {
+                throw new ConflictException("Không thể đổi phương tiện vì chuyến đi đã có đơn đặt vé hoặc ghế đang giữ/đã đặt");
+            }
+            Vehicle newVehicle = vehicleRepository.findById(newVehicleId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phương tiện"));
+            tripSeatRepository.deleteByTripId(id);
+            tripSeatRepository.flush();
+            trip.setVehicle(newVehicle);
+        }
+
+        LocalDateTime departure = request.getDepartureTime() != null ? request.getDepartureTime() : trip.getDepartureTime();
+        LocalDateTime arrival = request.getArrivalTime() != null ? request.getArrivalTime() : trip.getArrivalTime();
+        if (request.getDepartureTime() != null && request.getArrivalTime() == null) {
+            arrival = departure.plusMinutes(trip.getRoute().getDurationMinutes());
+        }
+        if (!arrival.isAfter(departure)) {
+            throw new BadRequestException("Thời gian đến phải sau thời gian khởi hành");
+        }
+        trip.setDepartureTime(departure);
+        trip.setArrivalTime(arrival);
+
+        boolean priceChanged = false;
+        if (request.getBasePrice() != null) {
+            if (request.getBasePrice().compareTo(BigDecimal.ZERO) < 0) {
+                throw new BadRequestException("Giá vé cơ bản phải lớn hơn hoặc bằng 0");
+            }
+            priceChanged = trip.getBasePrice().compareTo(request.getBasePrice()) != 0;
+            trip.setBasePrice(request.getBasePrice());
+        }
+        if (request.getStatus() != null) {
+            trip.setStatus(request.getStatus());
+        }
+
         Trip saved = tripRepository.save(trip);
-        return toResponsesBatch(List.of(saved)).get(0);
+        if (vehicleChanged) {
+            generateTripSeats(saved, saved.getVehicle());
+        } else if (priceChanged && saved.getStatus() == TripStatus.SCHEDULED) {
+            syncModifiableTripSeatPrices(saved);
+        }
+
+        Trip reloaded = tripRepository.findById(saved.getId()).orElse(saved);
+        return toResponsesBatch(List.of(reloaded)).get(0);
     }
 
     @Override
     @Transactional
     public void deleteTrip(Long id) {
-        tripRepository.deleteById(id);
+        Trip trip = tripRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến đi"));
+        if (bookingRepository.existsByTripId(id)) {
+            throw new ConflictException("Không thể xóa chuyến đi đã có đơn đặt vé. Hãy chuyển trạng thái sang CANCELLED.");
+        }
+        if (tripSeatRepository.existsByTripIdAndStatusNot(id, TripSeatStatus.AVAILABLE)) {
+            throw new ConflictException("Chuyến đi đang có ghế được giữ hoặc đã đặt, không thể xóa");
+        }
+        tripRepository.delete(trip);
+    }
+
+    private void generateTripSeats(Trip trip, Vehicle vehicle) {
+        List<Seat> vehicleSeats = seatRepository.findByVehicleIdOrderByRowIndexAscColIndexAsc(vehicle.getId());
+        if (vehicleSeats.isEmpty()) {
+            return;
+        }
+        List<TripSeat> generated = vehicleSeats.stream()
+                .map(seat -> {
+                    BigDecimal extra = seat.getExtraPrice() != null ? seat.getExtraPrice() : BigDecimal.ZERO;
+                    return TripSeat.builder()
+                            .trip(trip)
+                            .seat(seat)
+                            .status(TripSeatStatus.AVAILABLE)
+                            .finalPrice(trip.getBasePrice().add(extra))
+                            .build();
+                })
+                .collect(Collectors.toList());
+        tripSeatRepository.saveAll(generated);
+    }
+
+    private void syncModifiableTripSeatPrices(Trip trip) {
+        LocalDateTime now = LocalDateTime.now();
+        List<TripSeat> tripSeats = tripSeatRepository.findByTripId(trip.getId());
+        List<TripSeat> updatedSeats = new ArrayList<>();
+        for (TripSeat ts : tripSeats) {
+            if (ts.getStatus() == TripSeatStatus.BOOKED) {
+                continue;
+            }
+            boolean activeHold = ts.getStatus() == TripSeatStatus.HOLDING
+                    && ts.getLockedUntil() != null
+                    && !ts.getLockedUntil().isBefore(now);
+            if (!activeHold) {
+                BigDecimal extra = ts.getSeat().getExtraPrice() != null ? ts.getSeat().getExtraPrice() : BigDecimal.ZERO;
+                ts.setFinalPrice(trip.getBasePrice().add(extra));
+                updatedSeats.add(ts);
+            }
+        }
+        if (!updatedSeats.isEmpty()) {
+            tripSeatRepository.saveAll(updatedSeats);
+        }
     }
 
     private SearchEvaluation evaluateSearch(TripSearchRequest rawRequest) {

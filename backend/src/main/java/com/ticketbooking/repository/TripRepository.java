@@ -36,6 +36,14 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     @EntityGraph(attributePaths = {"route", "vehicle"})
     List<Trip> findByStatus(TripStatus status);
 
+    boolean existsByRouteId(Long routeId);
+
+    boolean existsByVehicleId(Long vehicleId);
+
+    long countByRouteId(Long routeId);
+
+    long countByVehicleId(Long vehicleId);
+
     @Query("SELECT t FROM Trip t JOIN FETCH t.route r JOIN FETCH t.vehicle v " +
            "WHERE (:origin IS NULL OR LOWER(r.origin) LIKE LOWER(CONCAT('%',:origin,'%'))) " +
            "AND (:destination IS NULL OR LOWER(r.destination) LIKE LOWER(CONCAT('%',:destination,'%'))) " +
