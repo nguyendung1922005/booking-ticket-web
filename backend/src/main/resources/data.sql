@@ -3,12 +3,12 @@
 -- ============================================================
 
 -- 1. Users (sample password for all accounts: password)
-INSERT IGNORE INTO users (user_id, user_email, user_password_hash, user_full_name, user_phone, user_role, user_is_active) VALUES
-(1, 'admin@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Admin Hệ Thống', '0900000000', 'ADMIN', 1),
-(2, 'user@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Nguyễn Văn A', '0912345678', 'USER', 1),
-(3, 'linh.tran@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Trần Thị Linh', '0934567890', 'USER', 1),
-(4, 'minh.le@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Lê Hoàng Minh', '0978123456', 'USER', 1),
-(5, 'locked@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Tài Khoản Bị Khóa', '0909999999', 'USER', 0);
+INSERT IGNORE INTO users (user_id, user_email, user_password_hash, user_full_name, user_phone, user_role, user_is_active, user_created_at) VALUES
+(1, 'admin@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Admin Hệ Thống', '0900000000', 'ADMIN', 1, NOW()),
+(2, 'user@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Nguyễn Văn A', '0912345678', 'USER', 1, NOW()),
+(3, 'linh.tran@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Trần Thị Linh', '0934567890', 'USER', 1, NOW()),
+(4, 'minh.le@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Lê Hoàng Minh', '0978123456', 'USER', 1, NOW()),
+(5, 'locked@ticketbooking.vn', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Tài Khoản Bị Khóa', '0909999999', 'USER', 0, NOW());
 
 -- 2. Vehicles
 INSERT IGNORE INTO vehicles (vehicle_id, vehicle_name, vehicle_code, vehicle_type, vehicle_total_seats) VALUES
@@ -126,10 +126,10 @@ WHERE ts.trip_seat_trip_id = 4 AND s.seat_number = 'B1'
   AND ts.trip_seat_status = 'AVAILABLE';
 
 -- 7. Sample Bookings
-INSERT IGNORE INTO bookings (booking_id, booking_code, booking_user_id, booking_trip_id, booking_total_amount, booking_status, booking_expires_at) VALUES
-(1, 'BK20260001', 2, 1, 3200000.00, 'PAID', DATE_ADD(NOW(), INTERVAL 10 MINUTE)),
-(2, 'BK20260002', 3, 2, 330000.00, 'PAID', DATE_ADD(NOW(), INTERVAL 10 MINUTE)),
-(3, 'BK20260003', 4, 3, 1450000.00, 'PENDING', DATE_ADD(NOW(), INTERVAL 10 MINUTE));
+INSERT IGNORE INTO bookings (booking_id, booking_code, booking_user_id, booking_trip_id, booking_total_amount, booking_status, booking_expires_at, booking_created_at, booking_updated_at) VALUES
+(1, 'BK20260001', 2, 1, 3200000.00, 'PAID', DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW(), NOW()),
+(2, 'BK20260002', 3, 2, 330000.00, 'PAID', DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW(), NOW()),
+(3, 'BK20260003', 4, 3, 1450000.00, 'PENDING', DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW(), NOW());
 
 -- 8. Sample Tickets
 INSERT IGNORE INTO tickets (ticket_id, ticket_code, ticket_booking_id, ticket_trip_seat_id, ticket_passenger_name, ticket_passenger_phone, ticket_passenger_id_card, ticket_price, ticket_status)
@@ -157,7 +157,7 @@ JOIN seats s ON s.seat_id = ts.trip_seat_seat_id
 WHERE ts.trip_seat_trip_id = 3 AND s.seat_number = 'A1';
 
 -- 9. Sample Payment Transactions
-INSERT IGNORE INTO payment_transactions (payment_id, payment_booking_id, payment_idempotency_key, payment_transaction_ref, payment_amount, payment_method, payment_status, payment_paid_at) VALUES
-(1, 1, '11111111-1111-4111-8111-111111111101', 'TXN-VNPAY-20260001', 3200000.00, 'VNPAY', 'SUCCESS', NOW()),
-(2, 2, '22222222-2222-4222-8222-222222222202', 'TXN-MOMO-20260002', 330000.00, 'MOMO', 'SUCCESS', NOW()),
-(3, 3, '33333333-3333-4333-8333-333333333303', NULL, 1450000.00, 'MANUAL', 'PENDING', NULL);
+INSERT IGNORE INTO payment_transactions (payment_id, payment_booking_id, payment_idempotency_key, payment_transaction_ref, payment_amount, payment_method, payment_status, payment_paid_at, payment_created_at) VALUES
+(1, 1, '11111111-1111-4111-8111-111111111101', 'TXN-VNPAY-20260001', 3200000.00, 'VNPAY', 'SUCCESS', NOW(), NOW()),
+(2, 2, '22222222-2222-4222-8222-222222222202', 'TXN-MOMO-20260002', 330000.00, 'MOMO', 'SUCCESS', NOW(), NOW()),
+(3, 3, '33333333-3333-4333-8333-333333333303', NULL, 1450000.00, 'MANUAL', 'PENDING', NULL, NOW());
