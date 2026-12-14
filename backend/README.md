@@ -31,8 +31,8 @@ Hệ thống cung cấp dịch vụ đặt vé trực tuyến toàn diện cho c
 
 ## 🛠 Công Nghệ Sử Dụng
 
-- **Java runtime:** JDK 25+
-- **Bytecode tương thích:** Java 17 (`--release 17`)
+- **Java:** JDK 17 trở lên (đã kiểm tra với JDK 17)
+- **Bytecode:** Java 17 (`--release 17`)
 - **Framework:** Spring Boot 3.5.16
 - **ORM / Data Access:** Spring Data JPA / Hibernate
 - **Cơ sở dữ liệu:** MySQL 8.x
@@ -149,7 +149,7 @@ d:\JavaProject/
 ## ⚙️ Hướng Dẫn Cài Đặt & Khởi Chạy
 
 ### 1. Chuẩn bị môi trường
-- Đã cài đặt **JDK 25** trở lên.
+- Đã cài đặt **JDK 17** trở lên.
 - Đã cài đặt máy chủ **MySQL 8.0+**.
 - Tạo cơ sở dữ liệu `ticket_booking_db` trên MySQL:
   ```sql

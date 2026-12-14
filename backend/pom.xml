@@ -18,8 +18,8 @@
     <description>Ticket Booking System for Flights and Buses</description>
 
     <properties>
-        <java.version>25</java.version>
-        <!-- Compile Java 17 bytecode; the application runtime requires JDK 25+. -->
+        <java.version>17</java.version>
+        <!-- Compile Java 17 bytecode; runs on JDK 17 or newer. -->
         <maven.compiler.release>17</maven.compiler.release>
         <lombok.version>1.18.48</lombok.version>
         <jjwt.version>0.12.6</jjwt.version>
