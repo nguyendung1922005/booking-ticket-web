@@ -61,6 +61,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- MariaDB Connector (jdbc:mariadb://) for the prod profile -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- H2 Database (for quick local testing without MySQL setup) -->
         <dependency>
             <groupId>com.h2database</groupId>
