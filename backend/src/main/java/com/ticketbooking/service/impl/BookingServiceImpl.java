@@ -346,6 +346,7 @@ public class BookingServiceImpl implements BookingService {
                 .totalAmount(b.getTotalAmount())
                 .status(b.getStatus())
                 .note(b.getNote())
+                .expiresAt(b.getExpiresAt())
                 .createdAt(b.getCreatedAt())
                 .updatedAt(b.getUpdatedAt())
                 .tickets(ticketResponses)
