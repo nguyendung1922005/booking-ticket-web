@@ -1537,3 +1537,152 @@ dialog.booking-dialog::backdrop {
     padding: 16px;
   }
 }
+
+/* ===== SePay QR checkout ===== */
+.sepay-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  margin: 0;
+}
+
+.sepay-qr-layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.sepay-qr-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.sepay-qr-image {
+  inline-size: 240px;
+  block-size: 240px;
+  object-fit: contain;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: #ffffff;
+  padding: 8px;
+}
+
+.sepay-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.sepay-info-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  border-block-end: 1px dashed var(--line);
+  font-size: 14px;
+}
+
+.sepay-info-label {
+  color: var(--muted);
+}
+
+.sepay-info-value {
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.sepay-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sepay-copy-btn:hover {
+  border-color: var(--control-border);
+  color: var(--text);
+}
+
+.sepay-polling-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-start: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.sepay-polling-bar .spin {
+  animation: sepay-spin 1s linear infinite;
+}
+
+.sepay-status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-card);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sepay-status-banner.success {
+  background: #e6f7ee;
+  border: 1px solid #86efac;
+  color: #007a41;
+}
+
+.sepay-status-banner.warning {
+  background: #fff8e6;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+}
+
+.sepay-summary-status {
+  padding: 12px 16px;
+  border-radius: var(--r-control);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: center;
+}
+
+@keyframes sepay-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 960px) {
+  .sepay-qr-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sepay-info-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sepay-info-label {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sepay-polling-bar .spin {
+    animation: none;
+  }
+}
