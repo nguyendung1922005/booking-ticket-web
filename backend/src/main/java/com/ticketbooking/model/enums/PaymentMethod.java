@@ -1,5 +1,5 @@
 package com.ticketbooking.model.enums;
 
 public enum PaymentMethod {
-    MANUAL, VNPAY, MOMO
+    MANUAL, VNPAY, MOMO, SEPAY
 }

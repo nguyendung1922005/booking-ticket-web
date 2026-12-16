@@ -18,6 +18,10 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
 
     Optional<PaymentTransaction> findByIdempotencyKey(String idempotencyKey);
 
+    Optional<PaymentTransaction> findByTransactionRef(String transactionRef);
+
+    Optional<PaymentTransaction> findFirstByBookingIdAndStatusOrderByPaidAtDesc(Long bookingId, PaymentStatus status);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("SELECT p FROM PaymentTransaction p JOIN FETCH p.booking WHERE p.idempotencyKey = :idempotencyKey")
