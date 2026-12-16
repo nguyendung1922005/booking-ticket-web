@@ -473,13 +473,19 @@ public class TripSeatServiceImpl implements TripSeatService {
     }
 
     @Override
-    @Scheduled(fixedDelay = 30000, initialDelay = 60000)
+    @Scheduled(
+            fixedDelayString = "${app.seat-hold.cleanup-interval-ms:30000}",
+            initialDelayString = "${app.seat-hold.cleanup-initial-delay-ms:30000}")
     public void releaseExpiredHolds() {
         LocalDateTime now = LocalDateTime.now();
+        int expiredBookingCount = 0;
+        int releasedSeatCount = 0;
         List<Long> expiredBookingIds = bookingRepository.findExpiredPendingBookingIds(now);
         for (Long bookingId : expiredBookingIds) {
             try {
-                bookingExpirationHelper.expireBookingIfExpired(bookingId);
+                if (bookingExpirationHelper.expireBookingIfExpired(bookingId)) {
+                    expiredBookingCount++;
+                }
             } catch (PessimisticLockingFailureException ex) {
                 // Đơn đang bị request khác khóa (vd. đang thanh toán) -> để lượt chạy sau xử lý, không chặn các đơn còn lại
                 log.debug("Bỏ qua đơn {} đang bị khóa, sẽ thử lại ở lượt sau", bookingId);
@@ -491,10 +497,15 @@ public class TripSeatServiceImpl implements TripSeatService {
         for (int from = 0; from < expiredSeatIds.size(); from += EXPIRED_HOLD_BATCH_SIZE) {
             List<Long> batch = expiredSeatIds.subList(from, Math.min(from + EXPIRED_HOLD_BATCH_SIZE, expiredSeatIds.size()));
             try {
-                transactionTemplate.executeWithoutResult(status -> releaseExpiredHoldBatch(batch));
+                Integer released = transactionTemplate.execute(status -> releaseExpiredHoldBatch(batch));
+                releasedSeatCount += released != null ? released : 0;
             } catch (PessimisticLockingFailureException ex) {
                 log.debug("Bỏ qua lô ghế hết hạn đang bị khóa, sẽ thử lại ở lượt sau: {}", batch);
             }
+        }
+        if (expiredBookingCount > 0 || releasedSeatCount > 0) {
+            log.info("Đã tự động giải phóng {} đơn PENDING quá hạn và {} ghế HOLDING hết hạn",
+                    expiredBookingCount, releasedSeatCount);
         }
     }
 
@@ -502,7 +513,7 @@ public class TripSeatServiceImpl implements TripSeatService {
      * Khóa lô ghế theo thứ tự ID tăng dần (cùng thứ tự với giữ ghế / đặt vé / thanh toán) rồi kiểm tra lại điều kiện
      * trên dữ liệu đã khóa. Ghế còn vé ACTIVE thuộc đơn nào đó thì để BookingExpirationHelper xử lý theo đơn.
      */
-    private void releaseExpiredHoldBatch(List<Long> batch) {
+    private int releaseExpiredHoldBatch(List<Long> batch) {
         List<TripSeat> seats = tripSeatRepository.findAllByIdsWithLockOrderByIdAsc(batch);
         Set<Long> seatsWithActiveTicket = new HashSet<>(ticketRepository.findTripSeatIdsWithActiveTicket(batch));
         LocalDateTime now = LocalDateTime.now();
@@ -521,6 +532,7 @@ public class TripSeatServiceImpl implements TripSeatService {
         if (!toRelease.isEmpty()) {
             tripSeatRepository.saveAll(toRelease);
         }
+        return toRelease.size();
     }
 
     private int resolveAisleAfterCol(int colCount) {
