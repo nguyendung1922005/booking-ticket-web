@@ -436,6 +436,26 @@ class BookingConcurrencyIntegrationTest {
         assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus()).isEqualTo(BookingStatus.PENDING);
     }
 
+    @Test
+    void schedulerExpiresPendingBookingAndReleasesTripSeatsToAvailable() throws Exception {
+        Long seatId = availableSeatIds(1).get(0);
+        String tokenA = jwtTokenProvider.generateToken(USER_A);
+        String tokenB = jwtTokenProvider.generateToken(USER_B);
+        holdSeat(tokenA, TRIP_ID, seatId);
+        Long bookingId = createBooking(tokenA, TRIP_ID, seatId, "Scheduler Buyer");
+        expireBookingAndHold(bookingId, seatId);
+
+        tripSeatService.releaseExpiredHolds();
+
+        assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(ticketRepository.findByBookingId(bookingId)).singleElement()
+                .satisfies(ticket -> assertThat(ticket.getStatus()).isEqualTo(TicketStatus.CANCELLED));
+        assertAvailable(tripSeatRepository.findById(seatId).orElseThrow());
+
+        holdSeat(tokenB, TRIP_ID, seatId);
+        createBooking(tokenB, TRIP_ID, seatId, "Next Buyer");
+    }
+
     private void expireBookingAndHold(Long bookingId, Long seatId) {
         LocalDateTime expiredAt = LocalDateTime.now().minusMinutes(1);
         Booking booking = bookingRepository.findById(bookingId).orElseThrow();
