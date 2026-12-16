@@ -332,7 +332,9 @@ class SepayWebhookIntegrationTest {
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
                 .andReturn();
-        long id = json(res).get("data").get("id").asLong();
+        JsonNode data = json(res).get("data");
+        assertThat(data.get("expiresAt").asText()).isNotBlank();
+        long id = data.get("id").asLong();
         createdBookingIds.add(id);
         return bookingRepository.findById(id).orElseThrow();
     }
