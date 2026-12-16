@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import { bookingApi, paymentApi } from '../api/bookingApi';
 import TripSummaryBar from '../components/TripSummaryBar';
 import BookingSteps from '../components/BookingSteps';
@@ -33,6 +33,7 @@ function validatePassengerField(field, value) {
 }
 
 const PAYMENT_METHODS = [
+  { value: 'SEPAY', label: 'Chuyển khoản QR (SePay)', desc: 'Quét mã VietQR, hệ thống tự động xác nhận sau vài giây' },
   { value: 'MANUAL', label: 'Thanh toán trực tiếp', desc: 'Xác nhận ngay trong hệ thống, dùng khi chạy thử' },
   { value: 'VNPAY', label: 'VNPay', desc: 'Quét mã QR hoặc thẻ nội địa' },
   { value: 'MOMO', label: 'Ví MoMo', desc: 'Xác nhận trong ứng dụng MoMo' },
@@ -40,6 +41,14 @@ const PAYMENT_METHODS = [
 
 const formatVnd = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
 const tierLabel = (type) => (type === 'VIP' ? 'VIP' : 'Phổ thông');
+
+const POLL_INTERVAL_MS = 3000;
+const REDIRECT_DELAY_MS = 1500;
+const DEFAULT_SEPAY_CONFIG = {
+  bankCode: import.meta.env.VITE_SEPAY_BANK_CODE || 'MB',
+  accountNumber: import.meta.env.VITE_SEPAY_ACCOUNT_NUMBER || '0000000000',
+  accountName: import.meta.env.VITE_SEPAY_ACCOUNT_NAME || 'TICKET BOOKING',
+};
 
 export default function BookingPage({
   trip,
@@ -82,7 +91,7 @@ export default function BookingPage({
     }));
   });
 
-  const [paymentMethod, setPaymentMethod] = useState('MANUAL');
+  const [paymentMethod, setPaymentMethod] = useState('SEPAY');
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState('');
@@ -124,6 +133,95 @@ export default function BookingPage({
     ? Math.max(0, Math.floor((expiresMs - (nowMs + serverClockOffsetMs)) / 1000))
     : null;
   const isHoldExpired = remainingSeconds === 0;
+
+  // ===== SePay: cấu hình tài khoản, polling trạng thái đơn mỗi 3 giây, tự chuyển sang Vé của tôi =====
+  const [sepayConfig, setSepayConfig] = useState(DEFAULT_SEPAY_CONFIG);
+  const [bookingStatus, setBookingStatus] = useState(initialBooking?.status || null);
+  const [statusNote, setStatusNote] = useState(initialBooking?.note || '');
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [paidTxRef, setPaidTxRef] = useState('');
+  const [copiedField, setCopiedField] = useState('');
+  const pollInFlightRef = useRef(false);
+  const redirectedRef = useRef(false);
+  const bookingCode = createdBooking?.bookingCode || null;
+
+  useEffect(() => {
+    let active = true;
+    paymentApi
+      .getSepayConfig()
+      .then((res) => {
+        const data = res.data?.data;
+        if (active && data) {
+          setSepayConfig({
+            bankCode: data.bankCode || DEFAULT_SEPAY_CONFIG.bankCode,
+            accountNumber: data.accountNumber || DEFAULT_SEPAY_CONFIG.accountNumber,
+            accountName: data.accountName || DEFAULT_SEPAY_CONFIG.accountName,
+          });
+        }
+      })
+      .catch(() => {
+        // Dùng cấu hình mặc định từ biến môi trường VITE_SEPAY_*
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fetchBookingStatus = useCallback(async () => {
+    if (!bookingCode || pollInFlightRef.current) return;
+    pollInFlightRef.current = true;
+    setCheckingStatus(true);
+    try {
+      const res = await bookingApi.getStatus(bookingCode);
+      const data = res.data?.data;
+      if (!data) return;
+      setBookingStatus(data.status);
+      setStatusNote(data.note || '');
+      if (data.status === 'PAID') {
+        setPaidTxRef(data.transactionRef || '');
+        setPaymentSuccess(true);
+      }
+    } catch {
+      // Lỗi mạng tạm thời: lượt polling kế tiếp sẽ thử lại
+    } finally {
+      pollInFlightRef.current = false;
+      setCheckingStatus(false);
+    }
+  }, [bookingCode]);
+
+  const isAwaitingTransfer =
+    Boolean(bookingCode) &&
+    paymentMethod === 'SEPAY' &&
+    !paymentSuccess &&
+    !isHoldExpired &&
+    (!bookingStatus || bookingStatus === 'PENDING' || bookingStatus === 'PROCESSING');
+
+  useEffect(() => {
+    if (!isAwaitingTransfer) return undefined;
+    const id = window.setInterval(fetchBookingStatus, POLL_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [isAwaitingTransfer, fetchBookingStatus]);
+
+  useEffect(() => {
+    if (!paymentSuccess || redirectedRef.current) return undefined;
+    const timer = window.setTimeout(() => {
+      if (redirectedRef.current) return;
+      redirectedRef.current = true;
+      onDone(createdBookingRef.current, { transactionRef: paidTxRef, status: 'SUCCESS' });
+    }, REDIRECT_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [paymentSuccess, paidTxRef, onDone]);
+
+  const copyToClipboard = async (field, value) => {
+    try {
+      await navigator.clipboard.writeText(String(value));
+      setCopiedField(field);
+      window.setTimeout(() => setCopiedField((cur) => (cur === field ? '' : cur)), 1500);
+    } catch {
+      setCopiedField('');
+    }
+  };
 
   if (!trip || seatItems.length === 0) {
     return (
@@ -224,6 +322,13 @@ export default function BookingPage({
         bk = bookRes.data.data;
         createdBookingRef.current = bk;
         setCreatedBooking(bk);
+        setBookingStatus(bk.status || 'PENDING');
+      }
+
+      if (paymentMethod === 'SEPAY') {
+        // Hiển thị mã QR và chờ webhook SePay xác nhận; polling tự động chạy khi đơn ở trạng thái PENDING
+        setBookingStatus(bk.status || 'PENDING');
+        return;
       }
 
       const payRes = await paymentApi.pay(
@@ -273,6 +378,22 @@ export default function BookingPage({
             : Number(trip.basePrice || 0) + Number(s.extraPrice || 0);
         return sum + price;
       }, 0);
+
+  const isSepayFlow = paymentMethod === 'SEPAY';
+  const qrAmount = Math.round(total);
+  const sepayQrUrl = bookingCode
+    ? `https://qr.sepay.vn/img?acc=${encodeURIComponent(sepayConfig.accountNumber)}&bank=${encodeURIComponent(sepayConfig.bankCode)}&amount=${encodeURIComponent(qrAmount)}&des=${encodeURIComponent(bookingCode)}`
+    : '';
+  const isTerminalStatus = ['EXPIRED', 'CANCELLED', 'REFUND_NEEDED'].includes(bookingStatus);
+  const sepayRows = bookingCode
+    ? [
+        { key: 'bank', label: 'Ngân hàng', value: sepayConfig.bankCode },
+        { key: 'acc', label: 'Số tài khoản', value: sepayConfig.accountNumber, copy: true },
+        { key: 'name', label: 'Chủ tài khoản', value: sepayConfig.accountName },
+        { key: 'amount', label: 'Số tiền', value: formatVnd(qrAmount), copyValue: qrAmount, copy: true },
+        { key: 'des', label: 'Nội dung chuyển khoản', value: bookingCode, copy: true },
+      ]
+    : [];
 
   return (
     <div className="page seatmap-page">
@@ -367,6 +488,86 @@ export default function BookingPage({
 
       <form className="checkout-workspace" aria-labelledby="checkout-heading" onSubmit={submit} noValidate>
         <div className="checkout-main-col">
+          {createdBooking && isSepayFlow && (
+            <section className="checkout-card sepay-qr-card" aria-labelledby="sepay-heading" aria-live="polite">
+              <h2 id="sepay-heading" className="sepay-title">Thanh toán chuyển khoản QR (SePay)</h2>
+
+              {paymentSuccess ? (
+                <div className="sepay-status-banner success" role="status">
+                  <CheckCircle2 size={20} aria-hidden="true" />
+                  <div>
+                    <strong>Thanh toán thành công!</strong>
+                    <div>Đang chuyển sang trang Vé của tôi{paidTxRef ? ` (Mã GD: ${paidTxRef})` : ''}...</div>
+                  </div>
+                </div>
+              ) : bookingStatus === 'REFUND_NEEDED' ? (
+                <div className="sepay-status-banner warning" role="alert">
+                  <AlertTriangle size={20} aria-hidden="true" />
+                  <div>
+                    <strong>Đã nhận tiền nhưng ghế không còn được giữ</strong>
+                    <div>{statusNote || 'Bạn chuyển khoản sau khi hết thời gian giữ ghế. Đơn sẽ được hoàn tiền.'}</div>
+                  </div>
+                </div>
+              ) : isHoldExpired || isTerminalStatus ? (
+                <div className="sepay-status-banner warning" role="alert">
+                  <AlertTriangle size={20} aria-hidden="true" />
+                  <div>
+                    <strong>{bookingStatus === 'CANCELLED' ? 'Đơn đã bị hủy' : 'Hết thời gian giữ ghế'}</strong>
+                    <div>Mã QR không còn hiệu lực. Vui lòng quay lại sơ đồ ghế để chọn lại. Nếu đã chuyển khoản, hệ thống sẽ ghi nhận và hoàn tiền.</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="sepay-qr-layout">
+                  <div className="sepay-qr-frame">
+                    <img
+                      className="sepay-qr-image"
+                      src={sepayQrUrl}
+                      alt={`Mã QR chuyển khoản cho đơn ${bookingCode}`}
+                      width="240"
+                      height="240"
+                    />
+                    {remainingSeconds !== null && (
+                      <div className="countdown-pill mono" aria-label={`Giữ ghế còn ${formatCountdown(remainingSeconds)}`}>
+                        <Clock size={14} aria-hidden="true" /> {formatCountdown(remainingSeconds)}
+                      </div>
+                    )}
+                  </div>
+                  <div className="sepay-info-list">
+                    {sepayRows.map((row) => (
+                      <div key={row.key} className="sepay-info-row">
+                        <span className="sepay-info-label">{row.label}</span>
+                        <span className="sepay-info-value mono">{row.value}</span>
+                        {row.copy && (
+                          <button
+                            type="button"
+                            className="sepay-copy-btn"
+                            onClick={() => copyToClipboard(row.key, row.copyValue ?? row.value)}
+                            aria-label={`Sao chép ${row.label}`}
+                          >
+                            <Copy size={14} aria-hidden="true" />
+                            {copiedField === row.key ? 'Đã chép' : 'Sao chép'}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <p className="field-hint">
+                      Vui lòng nhập đúng nội dung chuyển khoản <strong className="mono">{bookingCode}</strong> và số tiền đủ để hệ thống tự động xác nhận.
+                    </p>
+                    {statusNote && <p className="field-error-text">{statusNote}</p>}
+                    <div className="sepay-polling-bar">
+                      <span>
+                        <RefreshCw size={14} className={checkingStatus ? 'spin' : ''} aria-hidden="true" />{' '}
+                        Đang tự động kiểm tra thanh toán mỗi 3 giây...
+                      </span>
+                      <button type="button" className="btn-banner-outline" onClick={fetchBookingStatus} disabled={checkingStatus}>
+                        Kiểm tra ngay
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
           {passengers.map((p, idx) => {
             const seat = seatItems[idx];
             const nameKey = `${idx}-passengerName`;
@@ -552,17 +753,29 @@ export default function BookingPage({
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="btn-seatmap-cta"
-            disabled={loading || cancelling || isHoldExpired}
-          >
-            {loading
-              ? 'Đang xử lý thanh toán'
-              : isHoldExpired
-                ? 'Hết thời gian giữ ghế'
-                : <>Thanh toán <span className="mono">{formatVnd(total)}</span></>}
-          </button>
+          {isSepayFlow && createdBooking ? (
+            <div className="sepay-summary-status" role="status">
+              {paymentSuccess
+                ? 'Thanh toán thành công'
+                : isHoldExpired || isTerminalStatus
+                  ? 'Mã QR đã hết hiệu lực'
+                  : 'Chờ bạn quét mã QR và chuyển khoản...'}
+            </div>
+          ) : (
+            <button
+              type="submit"
+              className="btn-seatmap-cta"
+              disabled={loading || cancelling || isHoldExpired}
+            >
+              {loading
+                ? 'Đang xử lý thanh toán'
+                : isHoldExpired
+                  ? 'Hết thời gian giữ ghế'
+                  : isSepayFlow
+                    ? <>Tạo mã QR thanh toán <span className="mono">{formatVnd(total)}</span></>
+                    : <>Thanh toán <span className="mono">{formatVnd(total)}</span></>}
+            </button>
+          )}
 
           {createdBooking && (
             <button
