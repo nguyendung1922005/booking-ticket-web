@@ -1,8 +1,11 @@
 package com.ticketbooking.controller;
 
 import com.ticketbooking.dto.request.PaymentRequest;
+import com.ticketbooking.dto.request.SepayWebhookRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.PaymentTransactionResponse;
+import com.ticketbooking.dto.response.SepayConfigResponse;
+import com.ticketbooking.dto.response.SepayWebhookResponse;
 import com.ticketbooking.security.JwtTokenProvider;
 import com.ticketbooking.security.SecurityUtils;
 import com.ticketbooking.service.PaymentService;
@@ -36,6 +39,20 @@ public class PaymentController {
         return ResponseEntity.ok(ApiResponse.ok(
                 paymentService.processPayment(userId, SecurityUtils.isCurrentUserAdmin(), request)
         ));
+    }
+
+    @PostMapping("/sepay-webhook")
+    @Operation(summary = "Webhook SePay (public, xác thực bằng Authorization: Apikey <SEPAY_API_KEY>)")
+    public ResponseEntity<SepayWebhookResponse> sepayWebhook(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody SepayWebhookRequest request) {
+        return ResponseEntity.ok(paymentService.handleSepayWebhook(authorization, request));
+    }
+
+    @GetMapping("/sepay-config")
+    @Operation(summary = "Thông tin tài khoản nhận tiền SePay để dựng mã QR")
+    public ResponseEntity<ApiResponse<SepayConfigResponse>> sepayConfig() {
+        return ResponseEntity.ok(ApiResponse.ok(paymentService.getSepayConfig()));
     }
 
     @GetMapping("/idempotency/{key}")

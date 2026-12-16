@@ -76,6 +76,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/trips/search", "/api/trips/search/paged").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/seats/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/trip-seats/**").permitAll()
+                        // SePay gọi webhook server-to-server (xác thực bằng header Authorization: Apikey ... trong service)
+                        .requestMatchers(HttpMethod.POST, "/api/payments/sepay-webhook").permitAll()
 
                         // Swagger & OpenAPI
                         .requestMatchers(

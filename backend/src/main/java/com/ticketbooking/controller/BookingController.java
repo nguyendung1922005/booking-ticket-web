@@ -4,6 +4,7 @@ import com.ticketbooking.dto.request.BookingRequest;
 import com.ticketbooking.dto.request.HoldSeatsRequest;
 import com.ticketbooking.dto.response.ApiResponse;
 import com.ticketbooking.dto.response.BookingResponse;
+import com.ticketbooking.dto.response.BookingStatusResponse;
 import com.ticketbooking.dto.response.TripSeatResponse;
 import com.ticketbooking.security.JwtTokenProvider;
 import com.ticketbooking.security.SecurityUtils;
@@ -66,6 +67,16 @@ public class BookingController {
         Long userId = jwtTokenProvider.getUserIdFromRequest(httpRequest);
         return ResponseEntity.ok(ApiResponse.ok(
                 bookingService.getBookingByCode(code, userId, SecurityUtils.isCurrentUserAdmin())
+        ));
+    }
+
+    @GetMapping("/{bookingCode}/status")
+    @Operation(summary = "Kiểm tra trạng thái thanh toán của đơn theo mã (dùng để polling)")
+    public ResponseEntity<ApiResponse<BookingStatusResponse>> getBookingStatus(
+            @PathVariable String bookingCode, HttpServletRequest httpRequest) {
+        Long userId = jwtTokenProvider.getUserIdFromRequest(httpRequest);
+        return ResponseEntity.ok(ApiResponse.ok(
+                bookingService.getBookingStatusByCode(bookingCode, userId, SecurityUtils.isCurrentUserAdmin())
         ));
     }
 
