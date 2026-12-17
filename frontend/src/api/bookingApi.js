@@ -4,6 +4,7 @@ export const bookingApi = {
   create: (data) => client.post('/bookings', data),
   getById: (id) => client.get(`/bookings/${id}`),
   getByCode: (code) => client.get(`/bookings/code/${code}`),
+  getStatus: (bookingCode) => client.get(`/bookings/${encodeURIComponent(bookingCode)}/status`),
   getMyBookings: () => client.get('/bookings/my'),
   cancel: (id) => client.delete(`/bookings/${id}/cancel`),
 };
@@ -14,6 +15,7 @@ export const paymentApi = {
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
   getByIdempotencyKey: (key) => client.get(`/payments/idempotency/${encodeURIComponent(key)}`),
+  getSepayConfig: () => client.get('/payments/sepay-config'),
 };
 
 export const ticketApi = {

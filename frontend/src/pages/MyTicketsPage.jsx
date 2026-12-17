@@ -23,6 +23,7 @@ const STATUS_META = {
   PROCESSING: { label: 'Đang xử lý', color: '#0770cd', bg: '#ebf5ff' },
   CANCELLED: { label: 'Đã hủy', color: '#8c1d18', bg: '#fce8e6' },
   EXPIRED: { label: 'Hết hạn giữ ghế', color: '#475569', bg: '#edf1f4' },
+  REFUND_NEEDED: { label: 'Cần hoàn tiền', color: '#9a3412', bg: '#ffedd5' },
 };
 
 const FILTER_OPTIONS = [
@@ -457,6 +458,15 @@ export default function MyTicketsPage({ completionNotice = '', onClearNotice }) 
               <div className="booking-route">
                 {bk.origin} → {bk.destination}
               </div>
+              {bk.note && (
+                <div
+                  className="seat-alert-desc"
+                  role="note"
+                  style={{ color: bk.status === 'REFUND_NEEDED' ? '#9a3412' : undefined, margin: '4px 0' }}
+                >
+                  {bk.note}
+                </div>
+              )}
               <div className="booking-info" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem', alignItems: 'center' }}>
                 <span>Khởi hành: {new Date(bk.departureTime).toLocaleString('vi-VN')}</span>
                 <span>

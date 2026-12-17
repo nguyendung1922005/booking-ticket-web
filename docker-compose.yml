@@ -1,0 +1,99 @@
+name: booking-ticket-web
+
+services:
+  db:
+    image: mariadb:10.11
+    container_name: booking-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME:-ticket_booking_db}
+      MARIADB_USER: ${DB_USER:-booking_user}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u root -p\"$$MARIADB_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # ports:
+    #   - "127.0.0.1:3306:3306"   # chỉ bật khi cần debug DB từ chính VPS
+    networks:
+      - booking-net
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/booking-ticket-backend:latest
+    build: ./backend
+    container_name: booking-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:mariadb://db:3306/${DB_NAME:-ticket_booking_db}?characterEncoding=UTF-8&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-booking_user}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      SPRING_JPA_DDL_AUTO: ${SPRING_JPA_DDL_AUTO:-validate}
+      SPRING_SQL_INIT_MODE: never
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      SEPAY_API_KEY: ${SEPAY_API_KEY}
+      SEPAY_BANK_CODE: ${SEPAY_BANK_CODE:-MB}
+      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER}
+      SEPAY_ACCOUNT_NAME: ${SEPAY_ACCOUNT_NAME:-TICKET BOOKING}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/trips/search-options > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    # ports:
+    #   - "127.0.0.1:8080:8080"   # chỉ bật khi cần debug API từ chính VPS
+    networks:
+      - booking-net
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/booking-ticket-frontend:latest
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: booking-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/healthz > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # ports:
+    #   - "127.0.0.1:8081:80"     # chỉ bật khi cần xem thử giao diện từ chính VPS
+    networks:
+      - booking-net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: booking-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks:
+      - booking-net
+
+networks:
+  booking-net:
+    driver: bridge
+
+volumes:
+  mariadb_data:

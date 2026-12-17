@@ -18,6 +18,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Optional<Booking> findByBookingCode(String bookingCode);
 
+    Optional<Booking> findByBookingCodeIgnoreCase(String bookingCode);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("SELECT b FROM Booking b WHERE UPPER(b.bookingCode) = UPPER(:bookingCode)")
+    Optional<Booking> findByBookingCodeForUpdate(@Param("bookingCode") String bookingCode);
+
     List<Booking> findByUserId(Long userId);
 
     List<Booking> findByUserIdOrderByCreatedAtDesc(Long userId);

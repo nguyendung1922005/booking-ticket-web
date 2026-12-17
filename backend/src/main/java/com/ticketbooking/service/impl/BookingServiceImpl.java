@@ -2,6 +2,7 @@ package com.ticketbooking.service.impl;
 
 import com.ticketbooking.dto.request.BookingRequest;
 import com.ticketbooking.dto.response.BookingResponse;
+import com.ticketbooking.dto.response.BookingStatusResponse;
 import com.ticketbooking.dto.response.TicketResponse;
 import com.ticketbooking.exception.BadRequestException;
 import com.ticketbooking.exception.ConflictException;
@@ -13,10 +14,12 @@ import com.ticketbooking.model.Trip;
 import com.ticketbooking.model.TripSeat;
 import com.ticketbooking.model.User;
 import com.ticketbooking.model.enums.BookingStatus;
+import com.ticketbooking.model.enums.PaymentStatus;
 import com.ticketbooking.model.enums.TicketStatus;
 import com.ticketbooking.model.enums.TripSeatStatus;
 import com.ticketbooking.model.enums.TripStatus;
 import com.ticketbooking.repository.BookingRepository;
+import com.ticketbooking.repository.PaymentTransactionRepository;
 import com.ticketbooking.repository.TicketRepository;
 import com.ticketbooking.repository.TripRepository;
 import com.ticketbooking.repository.TripSeatRepository;
@@ -49,6 +52,7 @@ public class BookingServiceImpl implements BookingService {
     private final TripRepository tripRepository;
     private final TripSeatRepository tripSeatRepository;
     private final TicketRepository ticketRepository;
+    private final PaymentTransactionRepository paymentTransactionRepository;
     private final BookingExpirationHelper bookingExpirationHelper;
     private final TransactionTemplate transactionTemplate;
     private final LockRetryExecutor lockRetryExecutor;
@@ -215,6 +219,28 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional(readOnly = true)
+    public BookingStatusResponse getBookingStatusByCode(String code, Long userId, boolean isAdmin) {
+        Booking b = bookingRepository.findByBookingCodeIgnoreCase(code == null ? "" : code.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt vé"));
+        assertOwnerOrAdmin(b, userId, isAdmin);
+        var tx = paymentTransactionRepository
+                .findFirstByBookingIdAndStatusOrderByPaidAtDesc(b.getId(), PaymentStatus.SUCCESS)
+                .orElse(null);
+        return BookingStatusResponse.builder()
+                .bookingId(b.getId())
+                .bookingCode(b.getBookingCode())
+                .status(b.getStatus())
+                .totalAmount(b.getTotalAmount())
+                .expiresAt(b.getExpiresAt())
+                .serverTime(LocalDateTime.now())
+                .note(b.getNote())
+                .transactionRef(tx != null ? tx.getTransactionRef() : null)
+                .paidAt(tx != null ? tx.getPaidAt() : null)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<BookingResponse> getBookingsByUser(Long userId) {
         return bookingRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(b -> toResponse(b, ticketRepository.findByBookingIdWithTripSeat(b.getId())))
@@ -244,6 +270,9 @@ public class BookingServiceImpl implements BookingService {
         }
         if (b.getStatus() == BookingStatus.PROCESSING) {
             throw new ConflictException("Đơn đặt vé đang trong quá trình thanh toán, vui lòng thử lại sau giây lát");
+        }
+        if (b.getStatus() == BookingStatus.REFUND_NEEDED) {
+            throw new ConflictException("Đơn đặt vé đang chờ hoàn tiền, không thể hủy");
         }
         if (b.getTrip().getStatus() == TripStatus.DEPARTED) {
             throw new ConflictException("Chuyến đi đã khởi hành, không thể hủy đơn đặt vé");
@@ -316,6 +345,7 @@ public class BookingServiceImpl implements BookingService {
                 .departureTime(b.getTrip().getDepartureTime())
                 .totalAmount(b.getTotalAmount())
                 .status(b.getStatus())
+                .note(b.getNote())
                 .expiresAt(b.getExpiresAt())
                 .createdAt(b.getCreatedAt())
                 .updatedAt(b.getUpdatedAt())

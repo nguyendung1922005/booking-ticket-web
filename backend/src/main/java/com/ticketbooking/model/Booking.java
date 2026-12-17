@@ -36,8 +36,11 @@ public class Booking {
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(name = "booking_status", nullable = false, length = 15)
+    @Column(name = "booking_status", nullable = false, length = 20)
     private BookingStatus status = BookingStatus.PENDING;
+
+    @Column(name = "booking_note", length = 255)
+    private String note;
 
     @Column(name = "booking_expires_at", nullable = false)
     private LocalDateTime expiresAt;

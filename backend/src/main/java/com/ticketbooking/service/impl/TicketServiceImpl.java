@@ -22,8 +22,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,6 +37,37 @@ public class TicketServiceImpl implements TicketService {
     private final BookingRepository bookingRepository;
     private final TripSeatRepository tripSeatRepository;
     private final TicketPdfGenerator ticketPdfGenerator;
+
+    @Override
+    @Transactional
+    public List<Ticket> issueTicketsForPaidBooking(Booking booking, List<TripSeat> bookedSeats) {
+        List<Ticket> existing = ticketRepository.findByBookingIdWithTripSeat(booking.getId());
+        Map<Long, Ticket> activeBySeatId = existing.stream()
+                .filter(t -> t.getStatus() == TicketStatus.ACTIVE && t.getTripSeat() != null)
+                .collect(Collectors.toMap(t -> t.getTripSeat().getId(), t -> t, (a, b) -> a));
+
+        List<Ticket> toCreate = new ArrayList<>();
+        for (TripSeat seat : bookedSeats) {
+            if (activeBySeatId.containsKey(seat.getId())) {
+                continue;
+            }
+            toCreate.add(Ticket.builder()
+                    .ticketCode("TK" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase())
+                    .booking(booking)
+                    .tripSeat(seat)
+                    .passengerName(booking.getUser().getFullName())
+                    .passengerPhone(booking.getUser().getPhone())
+                    .price(seat.getFinalPrice())
+                    .status(TicketStatus.ACTIVE)
+                    .build());
+        }
+        if (!toCreate.isEmpty()) {
+            ticketRepository.saveAllAndFlush(toCreate);
+        }
+        return ticketRepository.findByBookingIdWithTripSeat(booking.getId()).stream()
+                .filter(t -> t.getStatus() == TicketStatus.ACTIVE)
+                .collect(Collectors.toList());
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -133,6 +167,9 @@ public class TicketServiceImpl implements TicketService {
         }
         if (booking.getStatus() == BookingStatus.PROCESSING) {
             throw new ConflictException("Đơn đặt vé đang xử lý thanh toán, vui lòng thử lại sau");
+        }
+        if (booking.getStatus() == BookingStatus.REFUND_NEEDED) {
+            throw new ConflictException("Đơn đặt vé đang chờ hoàn tiền, không thể hủy");
         }
         if (booking.getTrip().getStatus() == TripStatus.DEPARTED) {
             throw new ConflictException("Chuyến đi đã khởi hành, không thể hủy vé");
