@@ -31,8 +31,9 @@ Hệ thống cung cấp dịch vụ đặt vé trực tuyến toàn diện cho c
 
 ## 🛠 Công Nghệ Sử Dụng
 
-- **Ngôn ngữ:** Java 17+
-- **Framework:** Spring Boot 3.3.5
+- **Java:** JDK 17 trở lên (đã kiểm tra với JDK 17)
+- **Bytecode:** Java 17 (`--release 17`)
+- **Framework:** Spring Boot 3.5.16
 - **ORM / Data Access:** Spring Data JPA / Hibernate
 - **Cơ sở dữ liệu:** MySQL 8.x
 - **Bảo mật:** Spring Security 6.x, JJWT (io.jsonwebtoken 0.12.6)

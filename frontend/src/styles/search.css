@@ -1081,6 +1081,14 @@ select.search-control {
   cursor: not-allowed;
 }
 
+.page-ellipsis {
+  min-inline-size: 24px;
+  text-align: center;
+  color: var(--text-muted, var(--text));
+  font-family: var(--font-mono);
+  user-select: none;
+}
+
 .search-error-banner {
   display: flex;
   flex-wrap: wrap;

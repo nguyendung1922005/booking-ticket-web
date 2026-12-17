@@ -508,11 +508,34 @@ export default function SearchPage({ onSelectTrip }) {
     return chips;
   })();
 
+  // Danh sách nút trang rút gọn: trang đầu, trang cuối, trang hiện tại ±1,
+  // phần bị bỏ qua thay bằng 'ellipsis'. VD: 1 … 49 50 51 … 549
   const pageNumbers = useMemo(() => {
     const total = pageData.totalPages;
     if (total <= 1) return [];
-    return Array.from({ length: total }, (_, idx) => idx);
-  }, [pageData.totalPages]);
+    const current = pageData.page;
+    const siblings = 1;
+    // Ít trang thì hiện hết (đủ chỗ cho đầu, cuối, hiện tại ±1 và 2 dấu …)
+    if (total <= 7) return Array.from({ length: total }, (_, idx) => idx);
+
+    let start = Math.max(1, current - siblings);
+    let end = Math.min(total - 2, current + siblings);
+    // Giữ số nút ổn định khi ở gần đầu hoặc cuối
+    if (current <= 2 + siblings) {
+      start = 1;
+      end = 2 + siblings * 2;
+    } else if (current >= total - 3 - siblings) {
+      start = total - 3 - siblings * 2;
+      end = total - 2;
+    }
+
+    const items = [0];
+    if (start > 1) items.push('ellipsis-start');
+    for (let idx = start; idx <= end; idx += 1) items.push(idx);
+    if (end < total - 2) items.push('ellipsis-end');
+    items.push(total - 1);
+    return items;
+  }, [pageData.totalPages, pageData.page]);
 
   return (
     <div className="page search-page">
@@ -703,7 +726,9 @@ export default function SearchPage({ onSelectTrip }) {
               >
                 Trước
               </button>
-              {pageNumbers.map((pageIdx) => (
+              {pageNumbers.map((pageIdx) => (typeof pageIdx === 'string' ? (
+                <span key={pageIdx} className="page-ellipsis" aria-hidden="true">…</span>
+              ) : (
                 <button
                   key={pageIdx}
                   type="button"
@@ -713,7 +738,7 @@ export default function SearchPage({ onSelectTrip }) {
                 >
                   {pageIdx + 1}
                 </button>
-              ))}
+              )))}
               <button
                 type="button"
                 className="page-btn"

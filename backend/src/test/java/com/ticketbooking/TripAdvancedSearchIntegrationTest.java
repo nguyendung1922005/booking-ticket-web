@@ -30,7 +30,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// Dùng H2 riêng với dữ liệu cố định; không có cấu hình này test sẽ chạy vào
+// MySQL dev (profile "dev") và kết quả phụ thuộc dữ liệu đang có trên máy.
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:trip_advanced_search_test;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.show-sql=false",
+        "spring.jpa.defer-datasource-initialization=true",
+        "spring.sql.init.mode=always",
+        "spring.sql.init.continue-on-error=false",
+        "spring.sql.init.encoding=UTF-8",
+        "spring.sql.init.data-locations=classpath:trip-advanced-search-fixtures.sql",
+        "logging.level.org.hibernate.SQL=OFF"
+})
 @AutoConfigureMockMvc
 class TripAdvancedSearchIntegrationTest {
 

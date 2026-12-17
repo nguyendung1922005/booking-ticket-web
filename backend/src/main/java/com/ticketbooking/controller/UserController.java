@@ -1,7 +1,7 @@
 package com.ticketbooking.controller;
 
 import com.ticketbooking.dto.response.ApiResponse;
-import com.ticketbooking.model.User;
+import com.ticketbooking.dto.response.UserResponse;
 import com.ticketbooking.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,8 +23,13 @@ public class UserController {
 
     @GetMapping
     @Operation(summary = "Danh sách tất cả người dùng")
-    public ResponseEntity<ApiResponse<List<User>>> getAllUsers() {
-        return ResponseEntity.ok(ApiResponse.ok(userService.getAllUsers()));
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getAllUsers() {
+        // Trả DTO thay vì entity: tránh lỗi lazy-load User.bookings khi ghi JSON
+        // và không lộ passwordHash ra ngoài.
+        List<UserResponse> users = userService.getAllUsers().stream()
+                .map(UserResponse::from)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok(users));
     }
 
     @PutMapping("/{id}/toggle-status")
