@@ -1,34 +1,111 @@
+import { Bus, Plane } from 'lucide-react';
+
+const timeFormatter = new Intl.DateTimeFormat('vi-VN', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const dateFormatter = new Intl.DateTimeFormat('vi-VN', {
+  weekday: 'short',
+  day: '2-digit',
+  month: '2-digit',
+});
+
+const STATUS_LABELS = {
+  SCHEDULED: 'Đang mở bán',
+  DEPARTED: 'Đã khởi hành',
+  CANCELLED: 'Đã hủy',
+};
+
+const formatVnd = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
+
+function formatDuration(minutes) {
+  if (!minutes && minutes !== 0) return '';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} phút`;
+  return m === 0 ? `${h} giờ` : `${h} giờ ${String(m).padStart(2, '0')} phút`;
+}
+
 export default function TripCard({ trip, onSelect }) {
-  const typeIcon = trip.vehicleType === 'FLIGHT' ? '✈️' : '🚌';
-  const statusColor = trip.status === 'SCHEDULED' ? '#22c55e' : trip.status === 'CANCELLED' ? '#ef4444' : '#f59e0b';
+  const isFlight = trip.vehicleType === 'FLIGHT';
+  const departure = trip.departureTime ? new Date(trip.departureTime) : null;
+  const arrival = trip.arrivalTime ? new Date(trip.arrivalTime) : null;
+  const sameDay = departure && arrival && departure.toDateString() === arrival.toDateString();
+
+  const isScheduled = trip.status === 'SCHEDULED';
+  const isBookable = isScheduled && trip.availableSeats > 0;
+  const seatLevel =
+    trip.availableSeats === 0 ? 'full' : trip.availableSeats <= 5 ? 'low' : 'ok';
+
+  const showVipPrice =
+    trip.maxSeatPrice != null &&
+    trip.minSeatPrice != null &&
+    Number(trip.maxSeatPrice) > Number(trip.minSeatPrice);
+
+  const TypeIcon = isFlight ? Plane : Bus;
 
   return (
-    <div className="trip-card">
-      <div className="trip-card-left">
-        <div className="trip-type">{typeIcon} {trip.vehicleType}</div>
-        <div className="trip-vehicle">{trip.vehicleName} ({trip.vehicleCode})</div>
+    <article className={`tvlk-trip-card${isScheduled ? '' : ' is-closed'}`}>
+      <div className="trip-carrier-block">
+        <span className="trip-type">
+          <TypeIcon size={16} strokeWidth={1.5} aria-hidden="true" />
+          {isFlight ? 'Máy bay' : 'Xe khách'}
+        </span>
+        <div className="trip-carrier-name">{trip.vehicleName}</div>
+        <div className="trip-carrier-code mono">{trip.vehicleCode}</div>
       </div>
-      <div className="trip-card-center">
-        <div className="trip-route">
-          <span className="city">{trip.origin}</span>
-          <span className="arrow">→</span>
-          <span className="city">{trip.destination}</span>
+
+      <div className="trip-timeline-block">
+        <div className="timeline-point">
+          <span className="timeline-time mono">{departure ? timeFormatter.format(departure) : '--:--'}</span>
+          <span className="timeline-city">{trip.origin}</span>
+          <span className="timeline-date">{departure ? dateFormatter.format(departure) : ''}</span>
         </div>
-        <div className="trip-time">
-          🕐 {new Date(trip.departureTime).toLocaleString('vi-VN')}
-          {trip.durationMinutes && ` (${Math.floor(trip.durationMinutes / 60)}h${trip.durationMinutes % 60}m)`}
+
+        <div className="timeline-connector" aria-label={`Thời gian di chuyển ${formatDuration(trip.durationMinutes)}`}>
+          <span className="timeline-duration mono">{formatDuration(trip.durationMinutes)}</span>
+          <span className="timeline-line" aria-hidden="true" />
+        </div>
+
+        <div className="timeline-point end">
+          <span className="timeline-time mono">{arrival ? timeFormatter.format(arrival) : '--:--'}</span>
+          <span className="timeline-city">{trip.destination}</span>
+          <span className="timeline-date">
+            {arrival && !sameDay ? dateFormatter.format(arrival) : arrival ? 'Cùng ngày' : ''}
+          </span>
         </div>
       </div>
-      <div className="trip-card-right">
-        <div className="trip-price">{trip.basePrice?.toLocaleString('vi-VN')} VNĐ</div>
-        <div className="trip-seats" style={{ color: trip.availableSeats > 0 ? '#22c55e' : '#ef4444' }}>
-          🪑 {trip.availableSeats}/{trip.totalSeats} ghế trống
+
+      <div className="trip-price-block">
+        <div className="trip-price-main mono">{formatVnd(trip.basePrice)}</div>
+        {showVipPrice && (
+          <div className="trip-price-range">VIP từ <span className="mono">{formatVnd(trip.maxSeatPrice)}</span></div>
+        )}
+        <div className={`trip-seats ${seatLevel}`}>
+          <span className="trip-seat-dot" aria-hidden="true" />
+          {trip.availableSeats === 0 ? (
+            'Hết ghế'
+          ) : (
+            <span>
+              Còn <span className="mono">{trip.availableSeats}/{trip.totalSeats}</span> ghế
+              {trip.availableVipSeats > 0 && <>, <span className="mono">{trip.availableVipSeats}</span> VIP</>}
+            </span>
+          )}
         </div>
-        <div className="trip-status" style={{ color: statusColor }}>● {trip.status}</div>
-        <button className="btn-primary" onClick={onSelect} disabled={trip.availableSeats === 0}>
-          {trip.availableSeats > 0 ? 'Chọn ghế' : 'Hết chỗ'}
+        <button
+          type="button"
+          className="trip-select-btn"
+          onClick={onSelect}
+          disabled={!isBookable}
+        >
+          {!isScheduled
+            ? STATUS_LABELS[trip.status] || 'Không khả dụng'
+            : trip.availableSeats > 0
+              ? 'Chọn ghế'
+              : 'Hết chỗ'}
         </button>
       </div>
-    </div>
+    </article>
   );
 }

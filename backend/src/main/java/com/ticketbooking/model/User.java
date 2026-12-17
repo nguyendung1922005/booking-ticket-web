@@ -15,29 +15,31 @@ public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "user_id")
     private Long id;
 
-    @Column(unique = true, nullable = false, length = 100)
+    @Column(name = "user_email", unique = true, nullable = false, length = 100)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "user_password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(name = "full_name", nullable = false, length = 100)
+    @Column(name = "user_full_name", nullable = false, length = 100)
     private String fullName;
 
-    @Column(length = 15)
+    @Column(name = "user_phone", length = 15)
     private String phone;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(name = "user_role", nullable = false, length = 10)
     private Role role;
 
-    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    @Column(name = "user_is_active", nullable = false)
     private Boolean isActive = true;
 
     @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
+    @Column(name = "user_created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

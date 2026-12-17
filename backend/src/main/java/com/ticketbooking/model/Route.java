@@ -12,15 +12,16 @@ public class Route {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "route_id")
     private Long id;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "route_origin", nullable = false, length = 100)
     private String origin;
 
-    @Column(nullable = false, length = 100)
+    @Column(name = "route_destination", nullable = false, length = 100)
     private String destination;
 
-    @Column(name = "duration_minutes")
+    @Column(name = "route_duration_minutes", nullable = false)
     private Integer durationMinutes;
 
     @OneToMany(mappedBy = "route", fetch = FetchType.LAZY)

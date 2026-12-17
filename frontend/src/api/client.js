@@ -12,14 +12,14 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-// Xử lý lỗi 401 → logout
+// Xử lý lỗi 401 → xóa phiên đăng nhập & phát sự kiện để App chuyển về màn hình đăng nhập
 client.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
     return Promise.reject(err);
   }

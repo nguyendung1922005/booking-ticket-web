@@ -1,5 +1,6 @@
 package com.ticketbooking.security;
 
+import com.ticketbooking.exception.UnauthorizedException;
 import com.ticketbooking.repository.UserRepository;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
@@ -52,11 +53,16 @@ public class JwtTokenProvider {
 
     public Long getUserIdFromRequest(HttpServletRequest request) {
         String token = getTokenFromRequest(request);
-        if (token == null) throw new RuntimeException("Chưa đăng nhập");
+        if (token == null || !validateToken(token)) {
+            throw new UnauthorizedException("Vui lòng đăng nhập để thực hiện thao tác này");
+        }
         String email = getEmailFromToken(token);
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Người dùng không tồn tại"))
-                .getId();
+        var user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UnauthorizedException("Người dùng không tồn tại"));
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new UnauthorizedException("Tài khoản của bạn đã bị khóa");
+        }
+        return user.getId();
     }
 
     public String getTokenFromRequest(HttpServletRequest request) {
